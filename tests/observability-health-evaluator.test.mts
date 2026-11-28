@@ -49,3 +49,33 @@ test("sanitized report contains no identity or route dimensions", async () => {
   const keys = Object.keys(result).map(k => k.toLowerCase());
   for (const forbidden of ["tenant", "actor", "token", "payload", "authorization", "ipaddress", "route"]) assert.ok(!keys.includes(forbidden), forbidden);
 });
+test("detects relative error-rate regression before the absolute 5 percent limit", async () => {
+  const result = await evaluateOperationalHealth(fresh({ sampleCount: 100, errorCount: 4, baselineErrorRate: 0.01 }));
+  assert.equal(result.errorRate, 0.04);
+  assert.equal(result.status, "degraded");
+  assert.ok(result.anomalies.some(a => a.code === "error_rate_regression" && a.severity === "warning" && a.threshold === 0.03));
+  assert.equal(result.baselineErrorRate, 0.01);
+});
+test("does not flag normal variance below the relative error-rate threshold", async () => {
+  const result = await evaluateOperationalHealth(fresh({ sampleCount: 100, errorCount: 2, baselineErrorRate: 0.01 }));
+  assert.equal(result.status, "healthy");
+  assert.ok(!result.anomalies.some(a => a.code === "error_rate_regression"));
+});
+test("relative error-rate detection requires the minimum current sample count", async () => {
+  const result = await evaluateOperationalHealth(fresh({ sampleCount: 3, errorCount: 0, baselineErrorRate: 0 }));
+  assert.equal(result.status, "unknown");
+  assert.ok(result.anomalies.some(a => a.code === "insufficient_samples"));
+  assert.ok(!result.anomalies.some(a => a.code === "error_rate_regression"));
+});
+test("invalid baseline error rates fail closed", async () => {
+  for (const baselineErrorRate of [-0.01, 1.01, Number.POSITIVE_INFINITY]) {
+    const result = await evaluateOperationalHealth(fresh({ baselineErrorRate }));
+    assert.equal(result.status, "unknown");
+    assert.ok(result.anomalies.some(a => a.code === "invalid_metrics"));
+  }
+});
+test("evidence digest binds the baseline error-rate input", async () => {
+  const first = await evaluateOperationalHealth(fresh({ baselineErrorRate: 0.01 }));
+  const changed = await evaluateOperationalHealth(fresh({ baselineErrorRate: 0.015 }));
+  assert.notEqual(first.evidenceDigest, changed.evidenceDigest);
+});
