@@ -70,3 +70,36 @@ test("does not accept a client-supplied plan upgrade", () => {
   assert.equal(planFromTrustedIdentity(viewer), "free");
   assert.equal(planFromTrustedIdentity({ ...viewer, plan: "pro" }), "pro");
 });
+
+test("denies unassigned machine and Access identities on private reads and writes", () => {
+  const unassigned: Identity[] = [
+    {
+      actor: "service:machine",
+      method: "apikey",
+      tenant: "unassigned-machine-abc123",
+      roles: ["service"],
+      clearance: "internal",
+    },
+    {
+      actor: "operator@example.test",
+      method: "access",
+      tenant: "unassigned-operator",
+      roles: ["admin", "executor"],
+      clearance: "confidential",
+    },
+  ];
+
+  for (const identity of unassigned) {
+    for (const method of ["GET", "POST"]) {
+      const path = "/v1/engineering/health";
+      assert.deepEqual(
+        authorizeApiRequest(request(method, path), path, identity),
+        { allowed: false, status: 403, error: "tenant_assignment_required" },
+      );
+    }
+    assert.deepEqual(
+      authorizeApiRequest(request("GET", "/health"), "/health", identity),
+      { allowed: true },
+    );
+  }
+});
