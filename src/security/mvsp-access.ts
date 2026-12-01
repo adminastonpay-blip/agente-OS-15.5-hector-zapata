@@ -2,7 +2,7 @@ import type { Identity } from "../types";
 
 export type ApiAccessDecision =
   | { allowed: true }
-  | { allowed: false; status: 401 | 403; error: "authentication_required" | "invalid_credentials" | "privileged_role_required" };
+  | { allowed: false; status: 401 | 403; error: "authentication_required" | "tenant_assignment_required" | "invalid_credentials" | "privileged_role_required" };
 
 const PUBLIC_READ_PATHS = new Set([
   "/", "/health", "/v1/capabilities", "/v1/models", "/v1/voice/profiles",
