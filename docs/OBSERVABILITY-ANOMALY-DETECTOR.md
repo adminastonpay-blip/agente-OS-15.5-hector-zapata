@@ -4,6 +4,8 @@
 
 `src/observability/anomaly-detector.ts` adds a deterministic evaluator for detecting regressions in aggregate error rate and p95 latency. It compares one current window with 3–24 historical windows from the **same already-authorized tenant scope**.
 
+It complements the single-baseline relative regression check in `evaluateOperationalHealth`: this module uses a robust median/MAD baseline across multiple historical windows and does not replace the existing health evaluator.
+
 ## Method
 
 - Baseline center: median of per-window rates/latencies.
