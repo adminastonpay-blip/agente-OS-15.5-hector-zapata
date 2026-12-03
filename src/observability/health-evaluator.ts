@@ -1,16 +1,19 @@
 /** Pure, deterministic evaluator for scope-local aggregate health metrics. */
 export type HealthStatus = "healthy" | "degraded" | "unknown";
-export type AnomalyCode = "invalid_metrics" | "insufficient_samples" | "stale_window" | "high_error_rate" | "high_p95_latency" | "latency_regression";
+export type AnomalyCode = "invalid_metrics" | "insufficient_samples" | "stale_window" | "high_error_rate" | "high_p95_latency" | "latency_regression" | "error_rate_regression";
 export type AnomalySeverity = "warning" | "critical";
 export interface HealthEvaluationInput {
   evaluatedAtMs: number; windowStartMs: number; windowEndMs: number;
   sampleCount: number; errorCount: number; p95LatencyMs: number | null;
   baselineP95LatencyMs?: number | null;
+  /** Trusted aggregate error rate for the same scope and comparable window. */
+  baselineErrorRate?: number | null;
 }
 export interface HealthAnomaly { code: AnomalyCode; severity: AnomalySeverity; observed?: number; threshold?: number; }
 export const HEALTH_THRESHOLDS = Object.freeze({
   minSamples: 5, maxErrorRate: 0.05, criticalErrorRate: 0.25,
   maxP95LatencyMs: 1500, regressionFactor: 3, regressionFloorMs: 100,
+  errorRateRegressionFactor: 3, errorRateRegressionFloor: 0.02,
   maxWindowAgeMs: 120_000, maxWindowSeconds: 86_400,
 });
 export interface HealthEvidence {
@@ -18,6 +21,7 @@ export interface HealthEvidence {
   evaluatedAtMs: number; windowStartMs: number; windowEndMs: number;
   sampleCount: number; errorCount: number; errorRate: number | null;
   p95LatencyMs: number | null; baselineP95LatencyMs: number | null;
+  baselineErrorRate: number | null;
   anomalies: HealthAnomaly[]; thresholds: typeof HEALTH_THRESHOLDS;
   /** SHA-256 of sanitized report fields, not a signed attestation. */
   evidenceDigest: string;
@@ -34,8 +38,12 @@ function valid(input: HealthEvaluationInput): boolean {
       !safeInt(input.sampleCount, 0, 1_000_000) || !safeInt(input.errorCount, 0, input.sampleCount)) return false;
   if (input.sampleCount === 0 ? input.p95LatencyMs !== null :
       typeof input.p95LatencyMs !== "number" || !Number.isFinite(input.p95LatencyMs) || input.p95LatencyMs < 0) return false;
-  const baseline = input.baselineP95LatencyMs;
-  return baseline === undefined || baseline === null || (typeof baseline === "number" && Number.isFinite(baseline) && baseline >= 0);
+  const baselineLatency = input.baselineP95LatencyMs;
+  if (!(baselineLatency === undefined || baselineLatency === null ||
+      (typeof baselineLatency === "number" && Number.isFinite(baselineLatency) && baselineLatency >= 0))) return false;
+  const baselineErrorRate = input.baselineErrorRate;
+  return baselineErrorRate === undefined || baselineErrorRate === null ||
+    (typeof baselineErrorRate === "number" && Number.isFinite(baselineErrorRate) && baselineErrorRate >= 0 && baselineErrorRate <= 1);
 }
 async function sha256Json(payload: object): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(payload)));
@@ -53,6 +61,7 @@ export async function evaluateOperationalHealth(input: HealthEvaluationInput): P
     errorRate: null as number | null,
     p95LatencyMs: typeof input.p95LatencyMs === "number" && Number.isFinite(input.p95LatencyMs) && input.p95LatencyMs >= 0 ? input.p95LatencyMs : null,
     baselineP95LatencyMs: typeof input.baselineP95LatencyMs === "number" && Number.isFinite(input.baselineP95LatencyMs) && input.baselineP95LatencyMs >= 0 ? input.baselineP95LatencyMs : null,
+    baselineErrorRate: typeof input.baselineErrorRate === "number" && Number.isFinite(input.baselineErrorRate) && input.baselineErrorRate >= 0 && input.baselineErrorRate <= 1 ? input.baselineErrorRate : null,
     anomalies: [] as HealthAnomaly[], thresholds: HEALTH_THRESHOLDS,
   };
   if (!valid(input)) {
@@ -67,13 +76,21 @@ export async function evaluateOperationalHealth(input: HealthEvaluationInput): P
     report.anomalies.push({ code: "stale_window", severity: "warning", observed: age, threshold: HEALTH_THRESHOLDS.maxWindowAgeMs });
   if (report.errorRate !== null && report.errorRate > HEALTH_THRESHOLDS.maxErrorRate)
     report.anomalies.push({ code: "high_error_rate", severity: report.errorRate >= HEALTH_THRESHOLDS.criticalErrorRate ? "critical" : "warning", observed: report.errorRate, threshold: HEALTH_THRESHOLDS.maxErrorRate });
+  if (report.errorRate !== null && report.sampleCount >= HEALTH_THRESHOLDS.minSamples && report.baselineErrorRate !== null) {
+    const limit = Math.max(
+      report.baselineErrorRate * HEALTH_THRESHOLDS.errorRateRegressionFactor,
+      report.baselineErrorRate + HEALTH_THRESHOLDS.errorRateRegressionFloor,
+    );
+    if (report.errorRate > limit)
+      report.anomalies.push({ code: "error_rate_regression", severity: "warning", observed: report.errorRate, threshold: limit });
+  }
   if (report.p95LatencyMs !== null && report.p95LatencyMs > HEALTH_THRESHOLDS.maxP95LatencyMs)
     report.anomalies.push({ code: "high_p95_latency", severity: "critical", observed: report.p95LatencyMs, threshold: HEALTH_THRESHOLDS.maxP95LatencyMs });
   if (report.p95LatencyMs !== null && report.baselineP95LatencyMs !== null && report.baselineP95LatencyMs > 0) {
     const limit = Math.max(report.baselineP95LatencyMs * HEALTH_THRESHOLDS.regressionFactor, report.baselineP95LatencyMs + HEALTH_THRESHOLDS.regressionFloorMs);
     if (report.p95LatencyMs > limit) report.anomalies.push({ code: "latency_regression", severity: "warning", observed: report.p95LatencyMs, threshold: limit });
   }
-  const degraded = report.anomalies.some((a) => ["high_error_rate", "high_p95_latency", "latency_regression"].includes(a.code));
+  const degraded = report.anomalies.some((a) => ["high_error_rate", "error_rate_regression", "high_p95_latency", "latency_regression"].includes(a.code));
   const unknown = report.anomalies.some((a) => ["insufficient_samples", "stale_window"].includes(a.code));
   report.status = degraded ? "degraded" : unknown ? "unknown" : "healthy";
   return { ...report, evidenceDigest: await sha256Json(report) };
