@@ -249,3 +249,15 @@ Live configuration evidence indicates:
 - Queue consumers exist out-of-band and do not match the repository's consumer declarations (none).
 
 This means the active deployment is not yet a complete operational RAG/ETL data plane, even though TypeScript checks, unit tests, Wrangler dry-runs, and the narrow D1 `SELECT 1` health probe can pass.
+
+## 14. Final CI and regression-test evidence
+
+The CI-only test harness is under review in PR #98 (`test/miniflare-local-runtime-smoke`).
+
+- Before adding the explicit path-contract assertion, the updated CI run executed all 37 test files and passed **211 tests**, including the 4 previously omitted PII masking tests.
+- The new assertion in `tests/request-guard.test.mts` now captures the URL passed to the SAFETY Durable Object and fails with the exact mismatch: expected `/rate-limit/check`, actual `/check`.
+- Latest Cloudflare CI run on PR #98: `47368341476`. The explicit regression test fails as intended; the actual Worker local `GET /health` smoke returns 503.
+- The separate Miniflare direct SQLite Durable Object job passes: the correct `/rate-limit/check` path returns 200 and advances the same window counter from remaining=2 to remaining=1; the request-guard `/check` path returns 404.
+- The Audit Staging Validation workflow also fails at the same explicit regression assertion. The other workflows in that run (Engineering API CI, RAG isolation, dependency audit, supply chain, secret scan) completed successfully.
+
+This is an intentionally failing audit/regression PR, not a green release candidate. The source-level path correction remains unapplied and requires separate approval. No source code, Rate Limiter logic, production configuration, credentials, or Cloudflare resources were changed.
