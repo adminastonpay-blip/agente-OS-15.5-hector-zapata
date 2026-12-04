@@ -22,6 +22,16 @@ database_id = "04ef0fcc-cf13-494c-8752-a300d6e6fe90"
 binding = "ETL_QUEUE"
 queue = "aston-global-queue"
 
+# —— Optional platform resources (reconciled with live Worker bindings) ——
+# Cloudflare resource names kept as-is; bindings match Env (src/types.ts).
+[[vectorize]]
+binding = "VECTORIZE"
+index_name = "vectorize"
+
+[[analytics_engine_datasets]]
+binding = "OBSERVABILITY"
+dataset = "Engine-Analilycs"
+
 [[previews.queues.producers]]
 binding = "ETL_QUEUE"
 queue = "aston-global-queue-preview"
