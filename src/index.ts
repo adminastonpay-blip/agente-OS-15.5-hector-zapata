@@ -35,6 +35,7 @@ import { handleEngineeringAuditAnchorVerification } from "./routes/engineering-a
 import { handleProvenance } from "./routes/provenance";
 import { handleRisk } from "./routes/risk";
 import { handleGovernedAgents } from "./agents/governed";
+import { handleProofIssue } from "./routes/proof";
 
 import { handleStagingAudit } from "./audit/staging-endpoint";
 import { isStagingRouteAllowed } from "./audit/staging-route-guard";
@@ -396,6 +397,9 @@ async function handleRequest(req: Request, env: Env, traceContext: TraceContext)
         return json({ ok: false, error: "recovery_workflow_start_failed" }, 503);
       }
     }
+
+    const proofIssue = await handleProofIssue(path, req, env, identity, json);
+    if (proofIssue) return proofIssue;
 
     const auditAnchorVerification = await handleEngineeringAuditAnchorVerification(path, req, env, identity, json, traceContext);
     if (auditAnchorVerification) return auditAnchorVerification;
