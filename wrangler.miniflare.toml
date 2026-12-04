@@ -1,0 +1,13 @@
+name = "aston-miniflare-safety-test"
+main = "tests/miniflare/safety-interlock-worker.ts"
+compatibility_date = "2026-11-03"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "SAFETY"
+class_name = "SafetyInterlock"
+
+[exports.SafetyInterlock]
+type = "durable-object"
+storage = "sqlite"
