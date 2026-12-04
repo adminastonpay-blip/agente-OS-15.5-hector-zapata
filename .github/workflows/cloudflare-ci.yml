@@ -141,3 +141,71 @@ jobs:
           NODE
 
           cat "$log_file"
+
+  miniflare-safety-do-direct:
+    name: Miniflare direct SAFETY SQLite Durable Object test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Start isolated SAFETY DO and verify SQLite-backed rate windows
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          state_dir="$(mktemp -d /tmp/aston-miniflare-safety.XXXXXX)"
+          log_file="/tmp/aston-miniflare-safety.log"
+          response_file="/tmp/aston-miniflare-safety.json"
+
+          npx wrangler dev --config wrangler.miniflare.toml --local --ip 127.0.0.1 --port 8788 --persist-to "$state_dir" >"$log_file" 2>&1 &
+          wrangler_pid=$!
+
+          cleanup() {
+            kill "$wrangler_pid" 2>/dev/null || true
+            wait "$wrangler_pid" 2>/dev/null || true
+            rm -rf "$state_dir"
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --connect-timeout 1 --max-time 5 --silent --show-error --fail http://127.0.0.1:8788/ --output "$response_file"; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$wrangler_pid" 2>/dev/null; then
+              cat "$log_file"
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [[ "$ready" != "1" ]]; then
+            cat "$log_file"
+            cat "$response_file" 2>/dev/null || true
+            exit 1
+          fi
+
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+
+          const result = JSON.parse(readFileSync("/tmp/aston-miniflare-safety.json", "utf8"));
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert.equal(result.checks?.[0]?.body?.remaining, 2);
+          assert.equal(result.checks?.[1]?.body?.remaining, 1);
+          console.log("PASS: SafetyInterlock instantiated in local SQLite Durable Object storage.");
+          console.log("PASS: two sequential rate-limit checks persisted and incremented the same local window.");
+          NODE
+
+          cat "$log_file"
