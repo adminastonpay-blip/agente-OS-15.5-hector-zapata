@@ -38,6 +38,8 @@ jobs:
 
       - name: D1 local migration compatibility rehearsal (local only)
         run: npm run test:d1-schema-reconciliation
+      - name: D1 local migration runner rollback rehearsal (local only)
+        run: npm run test:d1-migration-runner-rollback
 
       - name: TypeScript check
         run: npm run check
