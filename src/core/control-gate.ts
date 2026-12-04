@@ -313,6 +313,10 @@ export function consumeInferencePermit(
   if (!issued || issued.action !== action || issued.payload !== payload || issued.model !== model) {
     return false;
   }
+  if (Date.now() >= issued.expiresAt) {
+    issuedPermits.delete(permit as object);
+    return false;
+  }
   issuedPermits.delete(permit as object);
   return true;
 }

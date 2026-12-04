@@ -221,3 +221,24 @@ test("12. direct retry requires a newly authorized permit", async () => {
   await runner.execute(second.permit, "embeddings", "@cf/baai/bge-m3", { text: ["x"] }, false);
   assert.equal(calls.ai, 2);
 });
+
+test("13. rechaza un permiso expirado sin invocar Workers AI", async () => {
+  const { env, calls } = makeEnv();
+  const result = await new ControlGate(env).authorizeChat(identity, messages);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+
+  const originalNow = Date.now;
+  const issuedAt = originalNow();
+  try {
+    Date.now = () => issuedAt + 60_001;
+    await assert.rejects(
+      new ModelRunner(env).runChat(result.permit, messages),
+      /invalid_or_replayed_inference_permit/,
+    );
+  } finally {
+    Date.now = originalNow;
+  }
+
+  assert.equal(calls.ai, 0);
+});
