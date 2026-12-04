@@ -154,7 +154,7 @@ npx wrangler tail agente-os-15-5-hector-zapata --format pretty
 
 In a second terminal, invoke the authenticated Health Check using the procedure in `DEPLOYMENT_GUIDE.md` (do not paste the API key into chat or commit it). Use `curl -i` (or `--include`) so response headers are captured, especially `cf-ray`, which helps correlate the request with Cloudflare logs. Provide the key through a protected local environment variable:
 
-```text
+```bash
 curl --silent --show-error --include --fail-with-body \
   --request GET \
   --header "Authorization: Bearer ${API_KEY}" \
