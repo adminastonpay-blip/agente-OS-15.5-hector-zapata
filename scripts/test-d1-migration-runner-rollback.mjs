@@ -78,9 +78,10 @@ try {
     "--json",
   ], "success");
 
-  const jsonMatch = query.match(/(?:^|\\n)(\\[[\\s\\S]*\\]|\\{[\\s\\S]*\\})\\s*$/);
-  assert.ok(jsonMatch, `Expected JSON query output.\\n${query}`);
-  const parsed = JSON.parse(jsonMatch[1]);
+  const jsonStart = query.indexOf("[");
+  const jsonEnd = query.lastIndexOf("]");
+  assert.ok(jsonStart >= 0 && jsonEnd > jsonStart, `Expected JSON query output.\\n${query}`);
+  const parsed = JSON.parse(query.slice(jsonStart, jsonEnd + 1));
   const payload = Array.isArray(parsed) ? parsed : [parsed];
   const rows = payload.flatMap((item) => item.results || item.result || []);
   const ledgerNames = rows.filter((row) => row.kind === "ledger").map((row) => row.name);
