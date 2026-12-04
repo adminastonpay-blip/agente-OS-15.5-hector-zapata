@@ -41,6 +41,7 @@ async function fixture() {
     schema_version: "1.0.0",
     receipt_id: receiptId,
     issuer: "ASTON_OS",
+    tenant_id: tenantId,
   }, privateKey, publicKey.key_id, "attestation-001", signedAt);
   const receipt: AupcReceiptRecord = { receipt_id: receiptId, tenant_id: tenantId, envelope };
   const timestamp = {
