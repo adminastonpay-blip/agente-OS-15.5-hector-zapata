@@ -142,10 +142,12 @@ export async function verifyAupcReceipt(
   }
 
   const envelope = receipt.envelope;
-  const payload = envelope.payload as Record<string, unknown>;
-  if (payload.receipt_type !== "ASTON_AUPC" ||
+  const payload = envelope.payload as unknown as Record<string, unknown>;
+  if (typeof receipt.tenant_id !== "string" || !receipt.tenant_id ||
+      payload.receipt_type !== "ASTON_AUPC" ||
       payload.schema_version !== "1.0.0" ||
-      payload.receipt_id !== receiptId) {
+      payload.receipt_id !== receiptId ||
+      payload.tenant_id !== receipt.tenant_id) {
     return result(receiptId, "INVALID", "receipt_id_mismatch");
   }
 
@@ -156,7 +158,11 @@ export async function verifyAupcReceipt(
     return result(receiptId, "INDETERMINATE", "key_registry_unavailable");
   }
   if (!key) return result(receiptId, "INDETERMINATE", "key_unknown");
-  if (key.key_id !== envelope.key_id || key.algorithm !== "Ed25519") {
+  if (key.key_id !== envelope.key_id || key.algorithm !== "Ed25519" ||
+      !["active", "retired", "revoked"].includes(key.status) ||
+      typeof key.public_key_raw_b64url !== "string" ||
+      typeof key.valid_from !== "string" ||
+      (key.valid_until !== null && typeof key.valid_until !== "string")) {
     return result(receiptId, "INDETERMINATE", "key_unknown", key.status);
   }
 
