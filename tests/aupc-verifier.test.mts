@@ -74,6 +74,16 @@ test("returns INDETERMINATE when no trusted timestamp is available", async () =>
   assert.equal(result.reason, "timestamp_unavailable");
 });
 
+test("returns INDETERMINATE when timestamp proof does not cover the complete envelope", async () => {
+  const { resolver, timestamp } = await fixture();
+  const result = await verifyAupcReceipt(receiptId, {
+    ...resolver,
+    getTrustedTimestamp: async () => ({ ...timestamp, envelope_digest: "0".repeat(64) }),
+  }, tenantId);
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "timestamp_invalid");
+});
+
 test("rejects a modified payload or signature", async () => {
   const { resolver, receipt, envelope } = await fixture();
   const changed = {
