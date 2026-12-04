@@ -119,3 +119,51 @@ The audit is complete only when:
 **Not yet executed:** clean-checkout install, full existing test suite, Miniflare runtime simulation, adversarial/concurrency suite, deployed Cloudflare resource parity check.
 
 **No code, configuration, dependencies, migrations, secrets, or deployed resources were changed by this audit baseline document.**
+
+## 9. Execution evidence and confirmed findings
+
+### E-01 — Existing CI test execution
+
+On the audit PR head, GitHub Actions completed the locked install, TypeScript check, static AI guardrail, security, observability, Control Gate, mission/recovery token, recovery end-to-end, RAG isolation, Ed25519 attestation, and Engineering API test commands successfully.
+
+- Cloudflare CI run: `47364935979` — successful.
+- Engineering API CI run: `47364935924` — successful.
+- Combined test output: **207 passed, 0 failed**, across the test files invoked by those workflows.
+- The repository contains 37 `*.test.mts` files. A workflow inventory found 36 covered; `tests/pii-secret-guard.test.mts` (4 tests) is not referenced by any of the 11 checked-in workflows. Treat those 4 tests as **not executed in CI**, not as passed.
+- The PII test file covers missing/short HMAC secret fail-closed behavior, configured masking, and rejection of caller-supplied clearance escalation.
+
+### F-07 — Request-guard Durable Object URL path mismatch
+
+**Severity:** High availability impact if the audited source revision is deployed  
+**Status:** Confirmed source-level defect; production revision parity not yet verified
+
+The request guard in `src/security/request-guard.ts` calls the SAFETY Durable Object at `https://rate-limit/check`, whose URL pathname is `/check`. The handler in `src/do/safety-interlock.ts` accepts the rate-limit operation only when the pathname is `/rate-limit/check`.
+
+The request guard treats the resulting non-OK response as unavailable and returns `{ allowed: false, unavailable: true }`. The Worker entrypoint converts that result to `503 rate_limit_service_unavailable` before normal route dispatch. Therefore, the mismatch can block even `GET /health` and the engineering Health Check, while preserving Fail-Closed.
+
+**Runtime evidence:** a local Wrangler/Miniflare-backed run of the actual Worker started successfully and listed `env.SAFETY` as a local Durable Object, but `GET /health` returned 503. A separate local test using the same `SafetyInterlock` class and the handler's accepted `/rate-limit/check` path passed two sequential requests and verified the SQLite-backed window counter advanced from remaining=2 to remaining=1. This isolates the DO SQLite implementation as operational in the direct local test and supports the URL-path mismatch as the cause of the Worker-level 503.
+
+**Why existing tests missed it:** `tests/request-guard.test.mts` uses a mock namespace whose `fetch` callback ignores the URL argument. It tests allow/deny counters but does not assert the requested pathname or exercise the real `SafetyInterlock` handler.
+
+**Minimal remediation proposal (not applied):** align the request-guard URL pathname with the handler contract, then add a regression assertion for the exact pathname and retain a local Worker-to-DO integration test. Do not bypass the guard, weaken Fail-Closed, or change Durable Object storage/bindings. Verify the deployed Worker revision before concluding this explains a production 503.
+
+### F-08 — PII regression tests are outside CI
+
+**Severity:** Medium test-coverage gap  
+**Status:** Confirmed workflow inventory finding
+
+`tests/pii-secret-guard.test.mts` is not invoked by any checked-in workflow or package test script. Add it to the existing CI test suite in a separately reviewed CI-only change; do not change PII masking behavior as part of this audit.
+
+### E-02 — Miniflare / local runtime scope
+
+The lockfile includes Miniflare `5.20261201.0-beta` transitively through the Wrangler dependency tree (not as a direct project dependency); the package declares Node.js >=22.12. The GitHub Actions runner used Node.js 22.23.5.
+
+- Direct local `SafetyInterlock` SQLite Durable Object smoke test: **passed**.
+- Actual Worker `GET /health` through the request guard: **failed with 503**, as described in F-07.
+- This is a targeted local runtime smoke test, not a complete Miniflare integration suite, production health verification, or deployed resource parity check.
+
+## 10. Updated audit status
+
+**Completed:** repository inventory; selected source/config/workflow review; CI test execution evidence; test-file coverage comparison; direct local SQLite Durable Object smoke test; Worker-level local smoke test and root-cause isolation.
+
+**Still pending:** verify the deployed Worker revision and bindings read-only; add the missing PII test to CI after review; complete additional local adversarial/concurrency tests after the path mismatch is corrected in a separately approved change; verify production Health Check with the authenticated procedure. No production/staging resources, migrations, secrets, bindings, namespaces, or Rate Limiter code were changed.
