@@ -18,7 +18,7 @@ const tenantId = "tenant-a";
 const signedAt = "2026-12-04T12:00:00.000Z";
 const timestampAt = "2026-12-04T12:01:00.000Z";
 const b64url = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/[+]/g, "-").replace(/[/]/g, "_");
 
 async function fixture() {
   const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
