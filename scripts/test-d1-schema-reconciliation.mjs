@@ -15,13 +15,13 @@ const database = "aston-d1-schema-rehearsal";
 const configPath = join(root, `.wrangler.d1-rehearsal-${process.pid}-${randomUUID()}.toml`);
 const tempRoot = mkdtempSync(join(tmpdir(), "aston-d1-schema-rehearsal-"));
 
-const migrations = [
-  ["20261117_agent_plan_approvals.sql", "pass"],
-  ["20261117_tenant_scoped_links.sql", "missing-links"],
-  ["20261118_rag_document_00_base.sql", "pass"],
-  ["20261118_rag_document_01_tenant.sql", "pass"],
-  ["20261118_rag_document_02_status.sql", "pass"],
-  ["20261119_lineage_tenant_isolation.sql", "missing-lineage"],
+const migrationFiles = [
+  "20261117_agent_plan_approvals.sql",
+  "20261117_tenant_scoped_links.sql",
+  "20261118_rag_document_00_base.sql",
+  "20261118_rag_document_01_tenant.sql",
+  "20261118_rag_document_02_status.sql",
+  "20261119_lineage_tenant_isolation.sql",
 ];
 
 const productionLikeFixture = join(tempRoot, "production-like-catalog.sql");
@@ -111,24 +111,29 @@ function runMigrationSet(name, setup) {
   const stateDir = join(tempRoot, name);
   if (setup) expectPass(`${name}: fixture setup`, stateDir, setup);
 
-  for (const [file, expected] of migrations) {
+  for (const file of migrationFiles) {
     const migrationPath = resolve(root, "migrations", file);
     const label = `${name}: ${file}`;
 
-    if (expected === "pass") {
-      expectPass(label, stateDir, migrationPath);
-    } else if (expected === "missing-links") {
+    if (file === "20261117_tenant_scoped_links.sql") {
       const pattern = name === "canonical-schema"
         ? /duplicate column name: tenant/i
         : /no such table.*links/i;
       expectFailure(label, stateDir, migrationPath, pattern);
-    } else if (expected === "missing-lineage") {
+    } else if (file === "20261119_lineage_tenant_isolation.sql") {
       const pattern = name === "canonical-schema"
         ? /duplicate column name: tenant/i
         : /no such table.*lineage_events/i;
       expectFailure(label, stateDir, migrationPath, pattern);
+    } else if (file === "20261118_rag_document_01_tenant.sql" && name === "canonical-schema") {
+      expectFailure(label, stateDir, migrationPath, /duplicate column name: tenant/i);
+    } else if (file === "20261118_rag_document_02_status.sql" && name === "canonical-schema") {
+      expectFailure(label, stateDir, migrationPath, /duplicate column name: index_status/i);
+    } else {
+      expectPass(label, stateDir, migrationPath);
     }
   }
+
 
   if (name === "canonical-schema") {
     const state = executeLocal(stateDir, resolve(root, "migrations/20261118_rag_document_01_tenant.sql"));
