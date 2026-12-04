@@ -208,3 +208,44 @@ This indicates that the live D1 database does not currently expose the full appl
 **Confirmed:** CI test suites (207 passed in the reviewed run); direct local SQLite Durable Object test; Worker-level local 503; request-guard URL mismatch in source and deployed version 49; live SAFETY SQLite namespace; live D1 binding/database existence; D1 table-name inventory; privileged API_KEY plain-text binding.
 
 **Not performed:** production Health Check request; credential rotation; application schema migration; live D1 data reads; Cloudflare deployment; Rate Limiter correction. The Worker-level local smoke remains failing until F-07 is corrected in a separately approved change. The PII test CI inclusion and Miniflare harness are in review in PR #98.
+
+## 13. Additional live data-plane findings
+
+### F-11 — Production Vectorize binding and index are absent
+
+**Severity:** High for RAG/ETL availability  
+**Status:** Confirmed by live Cloudflare metadata
+
+The repository's production `wrangler.toml` declares `VECTORIZE` bound to index `vectorize`. The active Worker settings do not list a `VECTORIZE` binding. Cloudflare's Vectorize index inventory contains only `aston-rag-staging-index`; it reports 0 vectors. A read-only lookup for the configured production index name `vectorize` returns `index.not_found`.
+
+The existing staging index is not a production substitute. `src/etl.ts` explicitly requires both `DB` and `VECTORIZE`; without the binding, every ETL message fails before embedding/upsert. RAG and semantic retrieval cannot be considered operational on this deployment. No index was created and no binding was changed.
+
+### F-12 — Live Queue configuration differs from repository configuration
+
+**Severity:** Medium/high integration-boundary risk  
+**Status:** Confirmed live metadata; cross-environment impact requires review
+
+The live `aston-global-queue` has one producer and one consumer, both attached to `agente-os-15-5-hector-zapata`; current backlog is 0. The live `aston-global-queue-preview` has 10 producer scripts and a consumer attached to the same main Worker script; current backlog is 0. Three additional queues (`aston-cola`, `aston-intent-queue`, and `aston-missions-queue`) also have consumers attached to the main Worker but no producers and zero backlog.
+
+The repository's `wrangler.toml` declares the production and preview queue producers but no `[[queues.consumers]]` blocks. Its comment says consumers remain explicitly configured per environment so production consumption is not activated; the live API shows that consumers are already configured out-of-band. This is configuration drift.
+
+The Worker queue handler sends every batch to `handleETLQueue` without dispatching on `batch.queue`. The preview queue's producer set and main-script consumer therefore require an explicit environment/binding review before preview messages are sent. No current backlog was observed, so no cross-environment message processing is established by this inspection.
+
+### F-13 — ETL queue retry path is not idempotent across partial side effects
+
+**Severity:** Medium/high data-integrity risk  
+**Status:** Confirmed source-level design gap
+
+`src/etl.ts` generates fresh random IDs for the raw lineage object and each vector, then performs lineage writes, Vectorize upserts, and D1 inserts sequentially. Its catch path calls `msg.retry()` without recording a stable idempotency key or emitting an error record. If a later step fails after earlier writes succeed, a retry can repeat earlier side effects with new IDs, producing duplicate vectors/lineage and partial state. The live consumer is configured with `max_retries: 3` and `retry_delay: 0`.
+
+This risk is amplified by F-10 and F-11: the live D1 schema lacks `documents` and `lineage_events`, and the live Worker lacks `VECTORIZE`. The queue currently reports zero backlog, but that is not evidence of successful end-to-end processing. No queue message was pushed, pulled, acknowledged, retried, or purged during this audit.
+
+### E-04 — Operational binding summary
+
+Live configuration evidence indicates:
+- Present: Workers AI, D1 binding/database, the eight declared SQLite Durable Object namespaces, and the `ETL_QUEUE` producer binding.
+- Absent from active Worker bindings: `VECTORIZE`; the configured production Vectorize index also does not exist.
+- Not present in the D1 schema inventory: canonical application tables including `documents`, `lineage_events`, `agent_plans`, and `object_types`.
+- Queue consumers exist out-of-band and do not match the repository's consumer declarations (none).
+
+This means the active deployment is not yet a complete operational RAG/ETL data plane, even though TypeScript checks, unit tests, Wrangler dry-runs, and the narrow D1 `SELECT 1` health probe can pass.
