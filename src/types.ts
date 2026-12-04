@@ -28,6 +28,8 @@ export interface Env {
   AUDIT_ARCHIVE?: R2Bucket;
   /** Dedicated service binding that validates OpenTimestamps proofs against Bitcoin headers. */
   OTS_VERIFIER?: Fetcher;
+  /** Private service binding that resolves authoritative operation/evidence records for AUPC. */
+  AUPC_PROOF_SOURCE?: Fetcher;
   ETL_QUEUE?: Queue;
   MISSIONS?: Queue;
   HYPERDRIVE?: Hyperdrive;
@@ -51,6 +53,10 @@ export interface Env {
   RECOVERY_ALLOWED_ORIGINS?: string;
   /** Base64url-encoded raw 32-byte Ed25519 public key; configure out-of-band. */
   MISSION_TOKEN_PUBLIC_KEY?: string;
+  /** Base64url PKCS#8 Ed25519 private key; configure only as a Worker secret. */
+  AUPC_SIGNING_KEY_PKCS8_B64URL?: string;
+  /** Public identifier for the active AUPC signing key. */
+  AUPC_KEY_ID?: string;
 }
 
 export interface Identity {
