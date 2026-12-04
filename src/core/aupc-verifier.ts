@@ -1,5 +1,7 @@
 import {
+  canonicalizeJson,
   importEd25519PublicKey,
+  sha256Hex,
   verifyAttestation,
   type AttestationEnvelope,
 } from "./attestation";
@@ -27,8 +29,8 @@ export interface AupcTrustedTimestamp {
   /** Timestamp from an independently validated timestamp/transparency proof. */
   verified: true;
   timestamp: string;
-  /** Digest that the independent timestamp proof covers. */
-  payload_digest: string;
+  /** SHA-256 of the complete canonical envelope, including the signature. */
+  envelope_digest: string;
   source: string;
 }
 
@@ -180,9 +182,15 @@ export async function verifyAupcReceipt(
   const signedAtMs = Date.parse(envelope.signed_at);
   const validFromMs = Date.parse(key.valid_from);
   const validUntilMs = key.valid_until === null ? Number.POSITIVE_INFINITY : Date.parse(key.valid_until);
+  let envelopeDigest = "";
+  try {
+    envelopeDigest = await sha256Hex(canonicalizeJson(envelope));
+  } catch {
+    return result(receiptId, "INVALID", "receipt_malformed", key.status);
+  }
   if (!timestamp.verified || !timestamp.source ||
-      !DIGEST.test(timestamp.payload_digest) ||
-      timestamp.payload_digest !== envelope.payload_digest.value ||
+      !DIGEST.test(timestamp.envelope_digest) ||
+      timestamp.envelope_digest !== envelopeDigest ||
       !Number.isFinite(timestampMs) || !Number.isFinite(signedAtMs) ||
       !Number.isFinite(validFromMs) ||
       (key.valid_until !== null && !Number.isFinite(validUntilMs)) ||
