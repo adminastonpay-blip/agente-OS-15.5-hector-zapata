@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import {
+  canonicalizeJson,
+  sha256Hex,
   signAttestation,
 } from "../src/core/attestation.ts";
 import {
@@ -44,7 +46,7 @@ async function fixture() {
   const timestamp = {
     verified: true as const,
     timestamp: timestampAt,
-    payload_digest: envelope.payload_digest.value,
+    envelope_digest: await sha256Hex(canonicalizeJson(envelope)),
     source: "independent-test-timestamp",
   };
   const resolver: AupcVerifierResolver = {
