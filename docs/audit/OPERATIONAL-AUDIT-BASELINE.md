@@ -167,3 +167,44 @@ The lockfile includes Miniflare `5.20261201.0-beta` transitively through the Wra
 **Completed:** repository inventory; selected source/config/workflow review; CI test execution evidence; test-file coverage comparison; direct local SQLite Durable Object smoke test; Worker-level local smoke test and root-cause isolation.
 
 **Still pending:** verify the deployed Worker revision and bindings read-only; add the missing PII test to CI after review; complete additional local adversarial/concurrency tests after the path mismatch is corrected in a separately approved change; verify production Health Check with the authenticated procedure. No production/staging resources, migrations, secrets, bindings, namespaces, or Rate Limiter code were changed.
+
+## 11. Production Cloudflare read-only evidence
+
+A read-only Cloudflare account inspection was performed against the Worker account. No Worker request was sent to production, no secret value was used, and no resource was modified.
+
+- Active script: `agente-os-15-5-hector-zapata` in the account `Adminastonpay@gmail.com's Account`.
+- Latest deployment observed: version 49, 100% traffic, version ID `f2898784-667c-47bf-8cdc-a176a86dc774`, deployment created `2026-12-04T04:16:25Z`.
+- Live Worker settings show the `SAFETY` binding mapped to the `SafetyInterlock` SQLite Durable Object namespace. The namespace exists and Cloudflare reports `use_sqlite: true`.
+- Live `DB` binding points to D1 database ID `04ef0fcc-cf13-494c-8752-a300d6e6fe90`. The database exists in region `ENAM`.
+- The deployed script bundle was inspected in memory without returning its source. It contains the request-guard URL `https://rate-limit/check` and the handler path `/rate-limit/check`; it does not contain the proposed corrected request URL. This confirms the F-07 mismatch is present in the 100%-traffic deployed bundle, not only in GitHub `main`.
+- A read-only query of `sqlite_master` returned the table names only. Cloudflare reported `changed_db: false` and `rows_written: 0`; no customer/application rows were queried.
+
+### F-09 — Privileged API credential stored as a plain-text Worker variable
+
+**Severity:** High  
+**Status:** Confirmed live configuration finding
+
+Cloudflare's live Worker settings report the `API_KEY` binding as `plain_text`, not `secret_text`. The value is intentionally omitted from this report and must not be copied into chat, logs, commits, or tickets.
+
+In `src/auth.ts`, a matching Bearer value grants `admin` and `executor` roles with confidential clearance; the same value is also accepted through `X-Sensor-Key` for the sensor identity. The Worker subdomain is enabled. This is not evidence that the key is publicly exposed to unauthenticated visitors, but it is a privileged credential stored in a retrievable configuration field rather than a Worker secret.
+
+**Required remediation proposal (not applied):** coordinate a controlled credential rotation, move the replacement to a Cloudflare Worker secret named `API_KEY`, update all authorized clients/sensors, verify authentication and Health Check, then remove the old plain-text variable. Do not rotate or remove it without confirming all consumers; that could interrupt operations. No credential was read back into the report or used for requests.
+
+### F-10 — Production D1 schema and Wrangler name drift
+
+**Severity:** High data-readiness risk  
+**Status:** Confirmed metadata/schema discrepancy; no migrations applied
+
+The live D1 database ID matches the `DB` binding ID in `wrangler.toml`, but Cloudflare reports the database name as `db1` while the repository configuration declares `sos-db`.
+
+Cloudflare metadata reports two application tables. A read-only `sqlite_master` query identified `aston_engineering_audit` and `aston_engineering_tasks` (plus Cloudflare's internal `_cf_KV` table). In contrast, root `schema.sql` declares 21 application tables. The repository's `migrations-staging/0001_staging_baseline.sql` contains the broad canonical schema but explicitly says it is for the isolated staging database and must not be applied to production. The production `migrations/` directory contains incremental changes, not the full baseline.
+
+This indicates that the live D1 database does not currently expose the full application schema described by `schema.sql`. Routes that expect tables such as `documents`, `lineage_events`, ontology, decision, or governed-agent tables may fail even after the request-guard path is corrected. The current Health Check's `SELECT 1` probe cannot detect missing application tables.
+
+**Required next step (not applied):** produce a table-by-table schema reconciliation against the deployed Worker version, then prepare a separate, reviewed migration plan with backup/rollback and explicit approval. Do not apply `schema.sql`, staging baseline, or any migration to production as part of this audit.
+
+## 12. Updated completion status
+
+**Confirmed:** CI test suites (207 passed in the reviewed run); direct local SQLite Durable Object test; Worker-level local 503; request-guard URL mismatch in source and deployed version 49; live SAFETY SQLite namespace; live D1 binding/database existence; D1 table-name inventory; privileged API_KEY plain-text binding.
+
+**Not performed:** production Health Check request; credential rotation; application schema migration; live D1 data reads; Cloudflare deployment; Rate Limiter correction. The Worker-level local smoke remains failing until F-07 is corrected in a separately approved change. The PII test CI inclusion and Miniflare harness are in review in PR #98.
