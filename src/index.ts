@@ -35,6 +35,8 @@ import { handleEngineeringAuditAnchorVerification } from "./routes/engineering-a
 import { handleProvenance } from "./routes/provenance";
 import { handleRisk } from "./routes/risk";
 import { handleGovernedAgents } from "./agents/governed";
+import { handleCommandDashboard } from "./dashboard/command";
+import { handleNetworkOverviewDashboard } from "./dashboard/network-overview";
 
 import { handleStagingAudit } from "./audit/staging-endpoint";
 import { isStagingRouteAllowed } from "./audit/staging-route-guard";
@@ -327,6 +329,12 @@ async function handleRequest(req: Request, env: Env, traceContext: TraceContext)
     if (!access.allowed) {
       return json({ ok: false, error: access.error }, access.status);
     }
+
+    const dashboardResponse = handleCommandDashboard(path);
+    if (dashboardResponse) return dashboardResponse;
+
+    const networkDashboardResponse = handleNetworkOverviewDashboard(path);
+    if (networkDashboardResponse) return networkDashboardResponse;
 
     if (path === "/v1/etl/ingest" && req.method === "POST") {
       // ETL ingress is deliberately enabled only on the isolated staging Worker.
