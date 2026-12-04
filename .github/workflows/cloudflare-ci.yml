@@ -112,7 +112,7 @@ jobs:
 
           ready=0
           for attempt in $(seq 1 45); do
-            if curl --silent --show-error --fail http://127.0.0.1:8787/health --output "$response_file"; then
+            if curl --connect-timeout 1 --max-time 3 --silent --show-error --fail http://127.0.0.1:8787/health --output "$response_file"; then
               ready=1
               break
             fi
