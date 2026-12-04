@@ -74,3 +74,70 @@ jobs:
 
       - name: Validate isolated staging configuration bundle (dry run only)
         run: npx wrangler deploy --dry-run --config wrangler.staging.toml
+
+  miniflare-local-smoke:
+    name: Miniflare-backed local Worker + SAFETY Durable Object
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Start local Worker and exercise SAFETY Durable Object
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          state_dir="$(mktemp -d /tmp/aston-miniflare.XXXXXX)"
+          log_file="/tmp/aston-miniflare.log"
+          response_file="/tmp/aston-miniflare-health.json"
+
+          npx wrangler dev --local --ip 127.0.0.1 --port 8787 --persist-to "$state_dir" >"$log_file" 2>&1 &
+          wrangler_pid=$!
+
+          cleanup() {
+            kill "$wrangler_pid" 2>/dev/null || true
+            wait "$wrangler_pid" 2>/dev/null || true
+            rm -rf "$state_dir"
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 45); do
+            if curl --silent --show-error --fail http://127.0.0.1:8787/health --output "$response_file"; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$wrangler_pid" 2>/dev/null; then
+              cat "$log_file"
+              exit 1
+            fi
+            sleep 1
+          done
+
+          if [[ "$ready" != "1" ]]; then
+            cat "$log_file"
+            exit 1
+          fi
+
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+
+          const health = JSON.parse(readFileSync("/tmp/aston-miniflare-health.json", "utf8"));
+          assert.equal(health.ok, true, "Worker /health must return ok=true");
+          assert.equal(health.service, "ASTON OS", "Unexpected Worker identity");
+          assert.equal(typeof health.version, "string", "Worker version must be present");
+          console.log("PASS: local Worker booted and /health returned 200.");
+          console.log("PASS: /health passed through the request guard backed by the local SAFETY Durable Object.");
+          NODE
+
+          cat "$log_file"
