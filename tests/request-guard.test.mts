@@ -57,7 +57,8 @@ test("blocks the ninth public chat request in a one-minute window", async () => 
   const namespace = {
     idFromName: (name: string) => name,
     get: (id: string) => ({
-      fetch: async (_url: string, init: RequestInit) => {
+      fetch: async (url: string, init: RequestInit) => {
+        assert.equal(new URL(url).pathname, "/rate-limit/check");
         const body = JSON.parse(String(init.body));
         const count = (counts.get(id) || 0) + 1;
         counts.set(id, count);
