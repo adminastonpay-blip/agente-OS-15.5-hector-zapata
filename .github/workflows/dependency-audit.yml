@@ -29,6 +29,6 @@ jobs:
         with:
           node-version: 22
       - name: Install without lifecycle scripts
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Fail on moderate, high, or critical advisories
         run: npm audit --audit-level=moderate
