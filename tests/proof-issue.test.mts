@@ -83,7 +83,7 @@ test("fails closed when proof source or signing configuration is missing", async
 test("rejects anonymous identity and invalid request", async () => {
   const { env } = await makeEnv();
   const anonymous = await handleProofIssue("/v1/proof/issue", req({ schema_version: "1.0.0", operation_id: "op-123" }),
-    { ...identity, method: "public" }, env, json);
+    env, { ...identity, method: "public" }, json);
   assert.equal(anonymous?.status, 401);
   const invalid = await handleProofIssue("/v1/proof/issue", req({ schema_version: "2.0", operation_id: "op-123" }),
     env, identity, json);
