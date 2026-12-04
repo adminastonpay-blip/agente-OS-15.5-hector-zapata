@@ -3,7 +3,7 @@
 **Status:** governance baseline / implementation gate; not a certification.
 **Repository reviewed:** `adminastonpay-blip/agente-OS-15.5-hector-zapata`
 **Default branch:** `main`
-**Review date:** 2026-11-22
+**Review date:** 2026-12-04
 
 ## 1. Executive decision
 
@@ -13,12 +13,13 @@ This document does **not** claim SLSA Build Level 3 is already achieved. Reposit
 
 ## 2. Verified repository facts
 
-- Repository metadata currently reports **public** visibility and `main` as default branch. This conflicts with the older `standards/LICENSES.md` statement that the repository is private; update publication and legal records to reflect the actual state.
+- Repository metadata currently confirms **private** visibility and `main` as the default branch. The account plan is GitHub Free.
 - Root `LICENSE` was not found. The repository-wide software license is therefore not evidenced by the checked root path; do not infer Apache-2.0 coverage.
 - `standards/LICENSES.md` describes only a proposed, limited licensing model: ASTON Risk Protocol specification text intended for CC BY 4.0 and selected future interface/schema files potentially under Apache-2.0 after separate notices and ownership review. It expressly excludes implementation code, marks, patents and third-party components.
 - `package.json` declares TypeScript, Wrangler and Cloudflare Workers types as development dependencies. A root package lockfile was not found in the inspected paths/search results; reproducible dependency installation must be established before release.
 - Code search found use of the Web Crypto API (`crypto.subtle`) for SHA-256, HMAC and signatures. No OpenSSL package, native OpenSSL binding or OpenSSL license notice was found in the repository search. Cloudflare Workers runtime crypto is not the same thing as bundling or licensing OpenSSL.
-- Existing controls include Dependabot, Gitleaks, npm audit (moderate+ threshold), Scorecard, TypeScript/security tests and Wrangler dry-runs.
+- Existing controls include Dependabot, Gitleaks, npm audit (moderate+ threshold), Scorecard, TypeScript/security tests and Wrangler dry-runs. The supply-chain assurance workflow added in this PR generates an SPDX SBOM, validates its structure, reports unasserted license metadata for manual review, calculates a SHA-256 digest and retains the SBOM as a private Actions artifact.
+- No root `package-lock.json` exists on the inspected `main` branch. Existing CI uses `npm install`, not `npm ci`; dependency resolution is therefore not yet pinned by a committed lockfile.
 - Existing MVSP assessment and threat model explicitly record SLSA provenance, SBOM, independent penetration testing, access review, legal/privacy evidence and disaster-recovery proof as outstanding or partial.
 
 ## 3. Mandatory governance rules
@@ -54,7 +55,9 @@ To claim SLSA Build L3, all of the following are required:
 7. A policy verifier rejects artifacts unless the signature, issuer, repository, trusted reusable workflow, source ref, commit, digest and SLSA predicate/level all match the release policy.
 8. Validate the complete chain on a test release and retain CI logs, attestation bundle, SBOM, digest manifest and verification result.
 
-**Important:** GitHub artifact attestations alone provide Build L2. GitHub's documented path to Build L3 requires a reusable workflow that isolates the build. ASTON must not label the current pipeline SLSA L3 until the separate trusted workflow and all verification evidence exist.
+**Important — current GitHub Free/private constraint:** GitHub's current documentation limits native Artifact Attestations on Free, Pro and Team plans to public repositories; private/internal repositories require GitHub Enterprise Cloud. ASTON is intentionally private and remains on GitHub Free, so this native attestation path is unavailable without changing the plan or repository visibility. Neither change is authorized by this PR.
+
+GitHub's native attestations alone provide Build L2; its documented Build L3 path requires a reusable workflow that isolates the build. The former `slsa-github-generator` project is no longer actively maintained, so ASTON is not adopting it as a new critical dependency. A maintained, independently trusted external hosted builder must be selected and reviewed for private-repository support before SLSA L3 can be pursued. ASTON must not label the current pipeline SLSA L3 until signed provenance, builder isolation, provenance verification and release-artifact evidence exist.
 
 ### Dependency, cryptography and license governance
 1. Maintain a generated SBOM for every release and a dependency inventory for runtime and development packages.
@@ -85,7 +88,7 @@ To claim SLSA Build L3, all of the following are required:
 | SBOM attestation | Not evidenced | SPDX/CycloneDX release SBOM + signed attestation |
 | Root software license | No root LICENSE found | Owner/legal decision and complete ownership review |
 | OpenSSL | No repository usage found | Do not claim OpenSSL protection; document only if actually introduced |
-| Lockfile/reproducible install | package-lock not found in inspected results | Commit lockfile and require `npm ci` |
+| Lockfile/reproducible install | No root `package-lock.json` on inspected `main`; CI currently uses `npm install` | Generate and review lockfile in a separate dependency-control change, then require `npm ci` |
 | CODEOWNERS | Not found at root | Add owners and protect security-critical paths |
 | Branch rulesets | Not inspected/configured by this change | Configure and verify in GitHub repository settings |
 | Independent security test | No report evidenced | Commission scoped external test and track findings |
