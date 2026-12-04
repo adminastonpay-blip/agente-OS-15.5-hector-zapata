@@ -24,9 +24,11 @@ queue = "aston-global-queue"
 
 # —— Optional platform resources (reconciled with live Worker bindings) ——
 # Cloudflare resource names kept as-is; bindings match Env (src/types.ts).
-[[vectorize]]
-binding = "VECTORIZE"
-index_name = "vectorize"
+# TEMPORARY: production Vectorize index is not present in the Cloudflare account.
+# Restore this binding only after creating and verifying the intended index.
+# [[vectorize]]
+# binding = "VECTORIZE"
+# index_name = "vectorize"
 
 [[analytics_engine_datasets]]
 binding = "OBSERVABILITY"
