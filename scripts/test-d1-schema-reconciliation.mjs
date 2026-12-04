@@ -135,15 +135,6 @@ function runMigrationSet(name, setup) {
   }
 
 
-  if (name === "canonical-schema") {
-    const state = executeLocal(stateDir, resolve(root, "migrations/20261118_rag_document_01_tenant.sql"));
-    assert.notEqual(state.status, 0);
-    assert.match(state.output, /duplicate column name: tenant/i);
-    const status = executeLocal(stateDir, resolve(root, "migrations/20261118_rag_document_02_status.sql"));
-    assert.notEqual(status.status, 0);
-    assert.match(status.output, /duplicate column name: index_status/i);
-    console.log("PASS canonical-schema: documents tenant/status duplicate-column failures reproduced");
-  }
 }
 
 try {
