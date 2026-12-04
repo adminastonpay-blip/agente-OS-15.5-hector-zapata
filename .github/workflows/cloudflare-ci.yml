@@ -207,6 +207,7 @@ jobs:
           assert.equal(result.ok, true, JSON.stringify(result));
           assert.equal(result.checks?.[0]?.body?.remaining, 2);
           assert.equal(result.checks?.[1]?.body?.remaining, 1);
+          assert.equal(result.requestGuardPathStatus, 404, "The handler must reject the request-guard /check path.");
           console.log("PASS: SafetyInterlock instantiated in local SQLite Durable Object storage.");
           console.log("PASS: two sequential rate-limit checks persisted and incremented the same local window.");
           NODE
