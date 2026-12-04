@@ -45,6 +45,9 @@ jobs:
       - name: Security regression tests
         run: npm run test:security
 
+      - name: PII masking and HMAC secret regression tests
+        run: node --experimental-loader ./tests/ts-loader.mjs --test tests/pii-secret-guard.test.mts
+
       - name: Assurance and Observability regression tests
         run: npm run test:observability
 
