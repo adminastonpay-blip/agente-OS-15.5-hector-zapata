@@ -94,6 +94,14 @@ test("rejects a modified payload or signature", async () => {
   const result = await verifyAupcReceipt(receiptId, {
     ...resolver,
     getReceipt: async () => ({ ...receipt, envelope: changed }),
+    // Keep timestamp evidence internally consistent so verification reaches
+    // the Ed25519 check instead of correctly stopping at timestamp mismatch.
+    getTrustedTimestamp: async () => ({
+      verified: true,
+      timestamp: timestampAt,
+      envelope_digest: await sha256Hex(canonicalizeJson(changed)),
+      source: "independent-test-timestamp",
+    }),
   }, tenantId);
   assert.equal(result.verification, "INVALID");
   assert.equal(result.reason, "signature_invalid");
