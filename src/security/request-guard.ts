@@ -102,7 +102,7 @@ export async function checkRequestRateLimit(
     const id = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
     try {
       const stub = env.SAFETY.get(env.SAFETY.idFromName("rate-" + id));
-      const response = await stub.fetch("https://rate-limit/check", {
+      const response = await stub.fetch("https://rate-limit/rate-limit/check", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ limit: policy.limit, window_ms: policy.windowMs }),
       });
