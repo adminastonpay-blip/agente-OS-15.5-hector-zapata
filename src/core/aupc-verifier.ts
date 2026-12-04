@@ -188,8 +188,9 @@ export async function verifyAupcReceipt(
   } catch {
     return result(receiptId, "INVALID", "receipt_malformed", key.status);
   }
-  if (!timestamp.verified || !timestamp.source ||
-      !DIGEST.test(timestamp.envelope_digest) ||
+  if (timestamp.verified !== true || typeof timestamp.source !== "string" || !timestamp.source ||
+      typeof timestamp.timestamp !== "string" ||
+      typeof timestamp.envelope_digest !== "string" || !DIGEST.test(timestamp.envelope_digest) ||
       timestamp.envelope_digest !== envelopeDigest ||
       !Number.isFinite(timestampMs) || !Number.isFinite(signedAtMs) ||
       !Number.isFinite(validFromMs) ||
