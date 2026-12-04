@@ -6,13 +6,12 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, relative, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 
 const root = process.cwd();
 const database = "aston-d1-runner-rollback";
-const tempRoot = mkdtempSync(join(tmpdir(), "aston-d1-runner-"));
+const tempRoot = mkdtempSync(join(root, ".tmp-aston-d1-runner-"));
 const migrationsDir = join(tempRoot, "migrations");
 const stateDir = join(tempRoot, "persist");
 const configPath = join(root, `.wrangler.d1-runner-${process.pid}-${randomUUID()}.toml`);
@@ -75,7 +74,7 @@ try {
     "d1", "execute", database,
     "--local", "--config", configPath, "--persist-to", stateDir,
     "--command",
-    "SELECT name FROM d1_migrations ORDER BY name; SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'migration_probe%';",
+    "SELECT 'ledger' AS kind, name FROM d1_migrations UNION ALL SELECT 'table' AS kind, name FROM sqlite_master WHERE type='table' AND name LIKE 'migration_probe%';",
     "--json",
   ], "success");
 
@@ -83,30 +82,31 @@ try {
   assert.notEqual(jsonStart, -1, `Expected JSON query output.\n${query}`);
   const payload = JSON.parse(query.slice(jsonStart));
   const rows = payload.flatMap((item) => item.results || []);
-  const appliedNames = rows.map((row) => row.name).filter(Boolean);
+  const ledgerNames = rows.filter((row) => row.kind === "ledger").map((row) => row.name);
+  const tableNames = rows.filter((row) => row.kind === "table").map((row) => row.name);
 
   assert.ok(
-    appliedNames.includes("0001_create_probe.sql"),
+    ledgerNames.includes("0001_create_probe.sql"),
     `The first migration must remain applied.\n${query}`,
   );
   assert.ok(
-    !appliedNames.includes("0002_fail_after_ddl.sql"),
+    !ledgerNames.includes("0002_fail_after_ddl.sql"),
     `The failed migration must not be recorded in the ledger.\n${query}`,
   );
   assert.ok(
-    !appliedNames.includes("0003_must_not_run.sql"),
+    !ledgerNames.includes("0003_must_not_run.sql"),
     `The migration after the failure must not run.\n${query}`,
   );
   assert.ok(
-    appliedNames.includes("migration_probe"),
+    tableNames.includes("migration_probe"),
     `The first migration's table must remain.\n${query}`,
   );
   assert.ok(
-    !appliedNames.includes("migration_probe_rollback"),
+    !tableNames.includes("migration_probe_rollback"),
     `DDL from the failed migration must roll back.\n${query}`,
   );
   assert.ok(
-    !appliedNames.includes("migration_probe_unreached"),
+    !tableNames.includes("migration_probe_unreached"),
     `DDL from the migration after failure must not exist.\n${query}`,
   );
 
