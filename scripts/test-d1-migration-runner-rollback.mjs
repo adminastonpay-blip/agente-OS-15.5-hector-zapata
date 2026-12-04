@@ -6,7 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { join, relative, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 
 const root = process.cwd();
@@ -78,10 +78,11 @@ try {
     "--json",
   ], "success");
 
-  const jsonStart = query.indexOf("[");
-  assert.notEqual(jsonStart, -1, `Expected JSON query output.\n${query}`);
-  const payload = JSON.parse(query.slice(jsonStart));
-  const rows = payload.flatMap((item) => item.results || []);
+  const jsonMatch = query.match(/(?:^|\\n)(\\[[\\s\\S]*\\]|\\{[\\s\\S]*\\})\\s*$/);
+  assert.ok(jsonMatch, `Expected JSON query output.\\n${query}`);
+  const parsed = JSON.parse(jsonMatch[1]);
+  const payload = Array.isArray(parsed) ? parsed : [parsed];
+  const rows = payload.flatMap((item) => item.results || item.result || []);
   const ledgerNames = rows.filter((row) => row.kind === "ledger").map((row) => row.name);
   const tableNames = rows.filter((row) => row.kind === "table").map((row) => row.name);
 
