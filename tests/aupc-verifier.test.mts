@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import {
   signAttestation,
-  sha256Hex,
 } from "../src/core/attestation.ts";
 import {
   verifyAupcReceipt,
