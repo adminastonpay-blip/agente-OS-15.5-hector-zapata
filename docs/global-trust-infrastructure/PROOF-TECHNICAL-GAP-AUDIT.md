@@ -121,3 +121,69 @@ These are source-level observations. They do not establish production configurat
 The current repository contains useful foundations for governed inference, policy enforcement, approval workflows, and tamper-evident audit. It does not yet demonstrate ASTON Proof of Authority & Execution as an end-to-end, externally verifiable product.
 
 The next safe engineering step—after the documented Health Check gate—is a local, isolated prototype for one action adapter, followed by independent receipt verification. Do not expand to the Global Trust Exchange or insurance/dispute products until that narrow proof works and a real buyer validates the workflow.
+
+
+## F-06 — The 503 diagnosis depends on the SAFETY Durable Object backend and runtime evidence
+**Severity:** Operational availability; root cause not yet confirmed  
+**Status:** Open — diagnostic validation required  
+**Evidence required:** deployed Worker logs, deployed binding/migration configuration, Cloudflare account plan/resource state
+
+The current Worker request path calls `checkRequestRateLimit` using `env.SAFETY` before dispatching the engineering Health Check route. If the rate-limit guard reports the binding unavailable, the request returns `503 rate_limit_service_unavailable` before the D1 probe executes. Therefore, a failed Health Check request does not by itself establish whether D1 is healthy or unhealthy.
+
+The current read-only evidence does not establish the storage backend used by the deployed `SAFETY` Durable Object. The diagnosis must explicitly verify whether the relevant Durable Object class/namespace is SQLite-backed or KV-backed, using the actual class declaration, Wrangler migrations/binding configuration, and Cloudflare resource state. Do not infer the backend from the binding name alone.
+
+Cloudflare plan compatibility is a hypothesis to test against the account's actual plan and the documented compatibility of the deployed Durable Object backend. A plan/billing issue is not confirmed merely because a request returns 503. Other possible causes include a missing or mismatched binding, an unavailable namespace, an exception during the DO request, a non-OK response, malformed response data, or a usage limit.
+
+**Required proof:**
+1. Capture the exact Worker log entry while invoking the Health Check.
+2. Record the exact HTTP status and sanitized response body.
+3. Inspect the deployed Worker binding and the corresponding Durable Object class/migration declaration to establish the backend.
+4. Check Cloudflare Billing/plan and resource status independently.
+5. Re-test after billing is regularized, without changing code or weakening Fail-Closed.
+6. If the error persists, use the log exception and actual binding/migration metadata to narrow the cause. Persistence alone does not prove a KV-vs-SQLite incompatibility.
+
+**Safety constraint:** no code, Rate Limiter, binding, namespace, migration, or production configuration changes are authorized by this diagnostic. If a backend incompatibility is demonstrated, any replacement SQLite-backed Durable Object and binding cutover must be separately designed, reviewed, tested, and explicitly approved. Do not perform an in-place or speculative migration.
+
+### Operational capture procedure — read-only
+
+Run from the repository root in a terminal authenticated to the correct Cloudflare account. Start the tail first and leave it running:
+
+```bash
+npx wrangler tail agente-os-15-5-hector-zapata --format pretty
+```
+
+In a second terminal, invoke the authenticated Health Check using the procedure in `DEPLOYMENT_GUIDE.md` (do not paste the API key into chat or commit it). If using curl directly, provide the key through a protected local environment variable and request:
+
+```text
+GET https://agente-os-15-5-hector-zapata.adminastonpay.workers.dev/v1/engineering/health
+Authorization: Bearer <locally supplied key>
+```
+
+Capture:
+- timestamp (with timezone);
+- HTTP status;
+- sanitized response JSON/body;
+- matching `wrangler tail` exception/message and request metadata;
+- whether the request reached the D1 probe (the existing Health Check response identifies its scope as D1-only).
+
+Stop the tail with Ctrl+C after the single controlled test. Before sharing logs, redact Authorization headers, API keys, cookies, tenant/customer identifiers, request bodies, and any personal or commercially sensitive data. Do not enable verbose payload logging or change log levels/configuration solely for this test.
+
+### Interpretation guide
+
+| Observation | Interpretation | Next safe check |
+|---|---|---|
+| `503 rate_limit_service_unavailable` | The request was rejected by the pre-route rate-limit guard; D1 probe was not reached. | Match the request to the tail exception; verify `env.SAFETY` binding and DO call result. |
+| Tail indicates missing/undefined `SAFETY` binding | Binding/configuration mismatch or missing binding in the deployed environment. | Compare deployed Worker settings with the checked-in Wrangler configuration; do not edit yet. |
+| Tail indicates DO namespace/class/storage access failure | DO access or backend/plan compatibility may be involved, but the exact exception and resource metadata are needed. | Verify class, migration declaration, namespace, plan and Cloudflare resource state. |
+| Tail indicates request/response parsing or non-OK response | The guard could not validate the DO response. | Inspect the sanitized status/response and corresponding DO handler contract. |
+| `401` or `403` | Authentication/authorization rejected the request. | Verify the caller's authorized role locally; do not weaken authentication. |
+| Health Check reaches D1 and returns its D1-only `200` | The D1 probe passed for that request. | Validate the Rate Limiter/SAFETY path independently; this does not prove all dependencies healthy. |
+| `1027` or an explicit quota message | Possible platform usage/limit enforcement. | Preserve the exact message and verify usage/plan in Cloudflare; do not assume this from a generic 503. |
+
+### Post-billing validation sequence
+
+1. Confirm the account's actual Workers plan in Cloudflare Billing; record the displayed plan/status without sharing billing identifiers.
+2. Repeat the same controlled tail + Health Check capture.
+3. If the request still fails, inspect the exact `SAFETY` class and migration/backend declaration and compare it with the deployed namespace/binding.
+4. Only if evidence demonstrates a backend/plan incompatibility, prepare a separate migration proposal for a new SQLite-backed Durable Object namespace/class and a carefully controlled binding cutover. This is a future plan only—not an instruction to execute a migration.
+5. Keep Fail-Closed behavior intact throughout. Do not bypass the guard or treat a D1-only green result as proof that SAFETY is healthy.
