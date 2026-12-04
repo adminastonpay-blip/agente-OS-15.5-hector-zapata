@@ -54,11 +54,12 @@ test("uses a separate authenticated read/write rate policy", () => {
 
 test("blocks the ninth public chat request in a one-minute window", async () => {
   const counts = new Map<string, number>();
+  let observedPath = "";
   const namespace = {
     idFromName: (name: string) => name,
     get: (id: string) => ({
       fetch: async (url: string, init: RequestInit) => {
-        assert.equal(new URL(url).pathname, "/rate-limit/check");
+        observedPath = new URL(url).pathname;
         const body = JSON.parse(String(init.body));
         const count = (counts.get(id) || 0) + 1;
         counts.set(id, count);
@@ -76,6 +77,7 @@ test("blocks the ninth public chat request in a one-minute window", async () => 
     const result = await checkRequestRateLimit(env, free, "/v1/chat", "POST", "192.0.2.10");
     assert.equal(result.allowed, true);
   }
+  assert.equal(observedPath, "/rate-limit/check");
   const blocked = await checkRequestRateLimit(env, free, "/v1/chat", "POST", "192.0.2.10");
   assert.equal(blocked.allowed, false);
   assert.equal("unavailable" in blocked, false);
