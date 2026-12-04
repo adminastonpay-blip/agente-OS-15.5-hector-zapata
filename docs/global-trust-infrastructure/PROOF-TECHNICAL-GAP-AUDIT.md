@@ -146,27 +146,42 @@ Cloudflare plan compatibility is a hypothesis to test against the account's actu
 
 ### Operational capture procedure — read-only
 
-Run from the repository root in a terminal authenticated to the correct Cloudflare account. Start the tail first and leave it running:
+Run from the repository root in a terminal authenticated to the correct Cloudflare account. Start the unfiltered tail first and leave it running. Do **not** add `--status error` for the first capture: a Worker-generated HTTP 503 can complete as a successful invocation (`outcome: ok`) and would be hidden by an error-only filter:
 
 ```bash
 npx wrangler tail agente-os-15-5-hector-zapata --format pretty
 ```
 
-In a second terminal, invoke the authenticated Health Check using the procedure in `DEPLOYMENT_GUIDE.md` (do not paste the API key into chat or commit it). If using curl directly, provide the key through a protected local environment variable and request:
+In a second terminal, invoke the authenticated Health Check using the procedure in `DEPLOYMENT_GUIDE.md` (do not paste the API key into chat or commit it). Use `curl -i` (or `--include`) so response headers are captured, especially `cf-ray`, which helps correlate the request with Cloudflare logs. Provide the key through a protected local environment variable:
 
 ```text
-GET https://agente-os-15-5-hector-zapata.adminastonpay.workers.dev/v1/engineering/health
-Authorization: Bearer <locally supplied key>
+curl --silent --show-error --include --fail-with-body \
+  --request GET \
+  --header "Authorization: Bearer ${API_KEY}" \
+  "https://agente-os-15-5-hector-zapata.adminastonpay.workers.dev/v1/engineering/health"
 ```
 
 Capture:
 - timestamp (with timezone);
 - HTTP status;
-- sanitized response JSON/body;
+- `cf-ray` response header value (if present);
+- sanitized response headers and JSON/body;
 - matching `wrangler tail` exception/message and request metadata;
 - whether the request reached the D1 probe (the existing Health Check response identifies its scope as D1-only).
 
 Stop the tail with Ctrl+C after the single controlled test. Before sharing logs, redact Authorization headers, API keys, cookies, tenant/customer identifiers, request bodies, and any personal or commercially sensitive data. Do not enable verbose payload logging or change log levels/configuration solely for this test.
+
+### Diagnostic hypotheses and decision matrix
+
+The backend type and plan compatibility must be established from the actual deployed class/migration and Cloudflare account state. Keep these hypotheses separate until the evidence discriminates between them:
+
+| Hypothesis | Evidence that would support it | Evidence that would weaken or reject it | Next safe action |
+|---|---|---|---|
+| **H1 — SAFETY uses a KV-backed Durable Object backend that is incompatible with the account's current Free plan** | The deployed `SAFETY` class/migration is confirmed KV-backed; Cloudflare plan is confirmed Free; tail shows a platform/backend compatibility or access error for that namespace. | The class is confirmed SQLite-backed, or the failure is a missing binding, handler exception, malformed response, or explicit quota error. | Keep Fail-Closed; after billing is regularized, repeat the controlled test. If incompatibility is still demonstrated, prepare a separately approved SQLite-backed replacement/cutover proposal. |
+| **H2 — SAFETY is SQLite-backed, but a plan/usage limit or account/resource condition is blocking access** | Class/migration is SQLite-backed and tail/Cloudflare account telemetry identifies a specific quota, usage, billing, or resource-state rejection. | No matching limit/resource error; logs point to application-level exception or binding mismatch. | Record the exact limit/resource evidence and compare before/after billing; do not infer from generic HTTP 503. |
+| **H3 — Another cause unrelated to backend type or billing** | Tail shows missing/mismatched binding, wrong environment/namespace, DO handler exception, non-OK response, invalid JSON/contract, or another application/runtime error. | A Cloudflare platform error explicitly ties the failure to plan/backend compatibility. | Diagnose the precise binding, handler, or response-contract issue without weakening Fail-Closed; changes require separate review and approval. |
+
+A `cf-ray` value is a correlation aid, not a diagnosis by itself. Match it with the timestamp and Worker tail entry. A Worker-generated `503 rate_limit_service_unavailable` may still appear as a normally completed invocation; therefore, the first tail capture must remain unfiltered.
 
 ### Interpretation guide
 
