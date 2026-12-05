@@ -19,6 +19,7 @@ This document does not contain SQL intended for execution. It does not authorize
 
 - Root `schema.sql` declares 21 application tables.
 - The local D1 runtime-consumer contract covers 12 table names: `documents`, `object_types`, `objects`, `links`, `lineage_events`, `agent_plans`, `agent_actions`, `agent_plan_approvals`, `access_policies`, `access_decisions`, `swarm_tasks`, and `audit_log`.
+- The detailed source-level runtime-consumer map is documented in open draft PR #108 and has not been merged; treat its route/reachability classifications as provisional until reviewed.
 - PR #111's Wrangler rehearsal successfully captured local snapshots for an empty database, a **synthetic** two-table fixture, and the canonical `schema.sql` fixture. The synthetic fixture is not a live production snapshot.
 - Cloudflare CI step `D1 local schema snapshot rehearsal (local only)` completed successfully on the PR #111 head commit.
 - The six files under `migrations/` are incremental fragments, not a complete and history-aware production bootstrap.
