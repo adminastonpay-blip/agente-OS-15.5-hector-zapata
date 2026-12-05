@@ -87,6 +87,10 @@ class_name = "SafetyInterlock"
 name = "REPLAY_GUARD"
 class_name = "ReplayGuard"
 
+[[previews.durable_objects.bindings]]
+name = "AUPC_RECEIPTS"
+class_name = "AupcReceiptStore"
+
 [[previews.vectorize]]
 binding = "VECTORIZE"
 index_name = "aston-rag-staging-index"
@@ -124,6 +128,10 @@ class_name = "SafetyInterlock"
 name = "REPLAY_GUARD"
 class_name = "ReplayGuard"
 
+[[durable_objects.bindings]]
+name = "AUPC_RECEIPTS"
+class_name = "AupcReceiptStore"
+
 # —— Declarative DO class lifecycle (replaces [[migrations]]) ——
 [exports.SessionMemory]
 type = "durable-object"
@@ -154,6 +162,10 @@ type = "durable-object"
 storage = "sqlite"
 
 [exports.ReplayGuard]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.AupcReceiptStore]
 type = "durable-object"
 storage = "sqlite"
 
