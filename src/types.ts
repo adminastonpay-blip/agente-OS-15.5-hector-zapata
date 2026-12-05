@@ -46,6 +46,8 @@ export interface Env {
   CHAT_SAFETY_ENFORCED?: string;
   AUDIT_SECRET?: string;
   API_KEY?: string;
+  /** Dedicated sensor credential; when absent, legacy API_KEY remains accepted for rollout compatibility. */
+  SENSOR_API_KEY?: string;
   PII_HMAC_SECRET?: string;
   ACCESS_TEAM_DOMAIN?: string;
   ACCESS_AUD?: string;
