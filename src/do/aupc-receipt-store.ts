@@ -72,6 +72,12 @@ export class AupcReceiptStore {
         return Response.json({ ok: false, error: "invalid_receipt_claim" }, { status: 400 });
       }
       try {
+        const envelopeJson = JSON.stringify(body.envelope);
+        const encoder = new TextEncoder();
+        const digestBytes = await crypto.subtle.digest("SHA-256", encoder.encode(envelopeJson));
+        const envelopeDigest = Array.from(new Uint8Array(digestBytes), b => b.toString(16).padStart(2, "0")).join("");
+        // No await is allowed between lookup and INSERT: the DO input gate
+        // serializes the uniqueness decision within this tenant partition.
         const existing = this.sql.exec(
           "SELECT receipt_id, tenant_id, operation_id, source_digest, envelope_json FROM aupc_receipts WHERE tenant_id = ? AND operation_id = ?",
           body.tenant_id, body.operation_id,
@@ -86,10 +92,6 @@ export class AupcReceiptStore {
           });
         }
 
-        const envelopeJson = JSON.stringify(body.envelope);
-        const encoder = new TextEncoder();
-        const digestBytes = await crypto.subtle.digest("SHA-256", encoder.encode(envelopeJson));
-        const envelopeDigest = Array.from(new Uint8Array(digestBytes), b => b.toString(16).padStart(2, "0")).join("");
         this.sql.exec(
           `INSERT OR IGNORE INTO aupc_receipts
             (receipt_id, tenant_id, operation_id, source_digest, envelope_json, envelope_digest, created_at)
