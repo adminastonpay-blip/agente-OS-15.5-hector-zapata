@@ -90,6 +90,23 @@ test("issues a verifiable AUPC receipt from trusted source data", async () => {
   });
 });
 
+test("returns the original durable receipt for repeated tenant-operation issuance", async () => {
+  const { env } = await makeEnv();
+  const request = () => handleProofIssue(
+    "/v1/proof/issue",
+    req({ schema_version: "1.0.0", operation_id: "op-123" }),
+    env, identity, json,
+  );
+  const first = await request();
+  const firstBody = await first!.json<any>();
+  const second = await request();
+  const secondBody = await second!.json<any>();
+  assert.equal(first?.status, 201);
+  assert.equal(second?.status, 200);
+  assert.equal(secondBody.idempotent_replay, true);
+  assert.deepEqual(secondBody.receipt, firstBody.receipt);
+});
+
 test("fails closed when proof source or signing configuration is missing", async () => {
   const { env } = await makeEnv();
   const noSource = await handleProofIssue("/v1/proof/issue", req({ schema_version: "1.0.0", operation_id: "op-123" }),
