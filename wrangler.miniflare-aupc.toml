@@ -1,0 +1,13 @@
+name = "aston-miniflare-aupc-receipt-test"
+main = "tests/miniflare/aupc-receipt-worker.ts"
+compatibility_date = "2026-11-03"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "AUPC_RECEIPTS"
+class_name = "AupcReceiptStore"
+
+[exports.AupcReceiptStore]
+type = "durable-object"
+storage = "sqlite"
