@@ -267,7 +267,7 @@ jobs:
             wrangler_pid=$!
             ready=0
             for attempt in $(seq 1 45); do
-              if curl --connect-timeout 1 --max-time 5 --silent --show-error --fail "http://127.0.0.1:8789/?mode=seed" --output /dev/null; then
+              if curl --connect-timeout 1 --max-time 5 --silent --show-error --fail "http://127.0.0.1:8789/?mode=ready" --output /dev/null; then
                 ready=1
                 break
               fi
