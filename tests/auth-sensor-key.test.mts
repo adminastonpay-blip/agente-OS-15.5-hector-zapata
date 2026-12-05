@@ -49,3 +49,11 @@ test("keeps the administrative Bearer credential separate from sensor identity",
   assert.equal(identity?.method, "apikey");
   assert.deepEqual(identity?.roles, ["admin", "executor"]);
 });
+
+test("fails closed if the configured sensor secret equals the privileged API key", async () => {
+  const sharedEnv = { API_KEY: "same-test-credential", SENSOR_API_KEY: "same-test-credential" } as any;
+  const req = new Request("https://aston.example/v1/sensors/heartbeat", {
+    headers: { "X-Sensor-Key": sharedEnv.API_KEY },
+  });
+  assert.equal(await authenticate(req, sharedEnv), null);
+});
