@@ -142,3 +142,44 @@ test("AST-013C-DO-002 / actual SafetyInterlock class denies critical action with
   assert.equal(result.policy.decision, "deny");
   assert.equal(sql.pending.size, 0);
 });
+
+test("AST-013C-DO-003 / expired human approval cannot be approved or logged as a decision", async () => {
+  const { interlock, sql } = createInterlock();
+  const originalNow = Date.now;
+  let now = 1_700_000_000_000;
+  Date.now = () => now;
+  try {
+    const evaluate = await interlock.fetch(new Request("https://safety.internal/evaluate", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        action: { tool: "defense_mitigate", args: { mode: "block_ip", ip: "192.0.2.11" } },
+        identity,
+      }),
+    }));
+    assert.equal(evaluate.status, 200);
+    const gate = await evaluate.json<any>();
+    assert.equal(gate.status, "pending_approval");
+    assert.ok(gate.expires_at);
+
+    now = gate.expires_at + 1;
+    const decisionResponse = await interlock.fetch(new Request("https://safety.internal/decide", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        approval_id: gate.approval_id,
+        approved: true,
+        operator: "verified-human-operator-10",
+      }),
+    }));
+    const decision = await decisionResponse.json<any>();
+    assert.equal(decision.status, 410);
+    assert.equal(decision.error, "approval expired");
+    assert.equal(sql.pending.get(gate.approval_id)?.status, "expired");
+    assert.equal(sql.logs.length, 1);
+    assert.equal(sql.logs[0].decision, "require_approval");
+    assert.equal(sql.audit.length, 1);
+  } finally {
+    Date.now = originalNow;
+  }
+});
