@@ -14,6 +14,7 @@ import { RecoveryWorkflow } from "./workflows/recovery";
 import { MissionTokenVerifier, hashRecoveryMission } from "./core/mission-token";
 import { isAllowedRecoveryOrigin } from "./security/recovery-guard";
 import { ReplayGuard } from "./core/replay-guard";
+import { AupcReceiptStore } from "./do/aupc-receipt-store";
 import {
   VOICE_PROFILES,
   TTS_MODELS,
@@ -55,6 +56,7 @@ export {
   MissionBrain,
   SafetyInterlock,
   ReplayGuard,
+  AupcReceiptStore,
   RecoveryWorkflow,
 };
 

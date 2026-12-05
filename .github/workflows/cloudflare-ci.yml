@@ -222,3 +222,95 @@ jobs:
           NODE
 
           cat "$log_file"
+
+  miniflare-aupc-receipt-do:
+    name: Miniflare AUPC receipt SQLite Durable Object test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Install locked dependencies without lifecycle scripts
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Verify SQLite idempotency, tenant isolation, and restart persistence
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          state_dir="$(mktemp -d /tmp/aston-miniflare-aupc.XXXXXX)"
+          log_file="/tmp/aston-miniflare-aupc.log"
+          response_file="/tmp/aston-miniflare-aupc.json"
+          wrangler_pid=""
+
+          stop_worker() {
+            if [[ -n "$wrangler_pid" ]]; then
+              kill "$wrangler_pid" 2>/dev/null || true
+              wait "$wrangler_pid" 2>/dev/null || true
+              wrangler_pid=""
+            fi
+          }
+          cleanup() {
+            stop_worker
+            rm -rf "$state_dir"
+          }
+          trap cleanup EXIT
+
+          start_worker() {
+            npx wrangler dev --config wrangler.miniflare-aupc.toml --local --ip 127.0.0.1 --port 8789 --persist-to "$state_dir" >"$log_file" 2>&1 &
+            wrangler_pid=$!
+            ready=0
+            for attempt in $(seq 1 45); do
+              if curl --connect-timeout 1 --max-time 5 --silent --show-error --fail "http://127.0.0.1:8789/?mode=ready" --output /dev/null; then
+                ready=1
+                break
+              fi
+              if ! kill -0 "$wrangler_pid" 2>/dev/null; then
+                cat "$log_file"
+                exit 1
+              fi
+              sleep 1
+            done
+            if [[ "$ready" != "1" ]]; then
+              cat "$log_file"
+              exit 1
+            fi
+          }
+
+          start_worker
+          curl --connect-timeout 2 --max-time 10 --silent --show-error --fail "http://127.0.0.1:8789/?mode=seed" --output "$response_file"
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          const result = JSON.parse(readFileSync("/tmp/aston-miniflare-aupc.json", "utf8"));
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert.equal(result.tenantA.created, true);
+          assert.equal(result.tenantB.created, true);
+          console.log("PASS: AUPC receipts were durably inserted in isolated tenant SQLite objects.");
+          NODE
+
+          stop_worker
+          start_worker
+          curl --connect-timeout 2 --max-time 10 --silent --show-error --fail "http://127.0.0.1:8789/?mode=verify" --output "$response_file"
+          node --input-type=module <<'NODE'
+          import assert from "node:assert/strict";
+          import { readFileSync } from "node:fs";
+          const result = JSON.parse(readFileSync("/tmp/aston-miniflare-aupc.json", "utf8"));
+          assert.equal(result.ok, true, JSON.stringify(result));
+          assert.equal(result.duplicate.status, 200);
+          assert.equal(result.duplicate.created, false);
+          assert.equal(result.duplicate.receipt_id, "receipt-a");
+          assert.equal(result.lookupStatus, 200);
+          assert.equal(result.crossTenantStatus, 404);
+          assert.equal(result.changedSourceStatus, 409);
+          console.log("PASS: duplicate issuance returned the original receipt after Worker restart.");
+          console.log("PASS: cross-tenant lookup disclosed no receipt and changed evidence was rejected.");
+          NODE
+
+          cat "$log_file"
