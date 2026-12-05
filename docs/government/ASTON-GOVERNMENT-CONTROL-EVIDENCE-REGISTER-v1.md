@@ -31,7 +31,7 @@ A source file or test fixture is not proof that a control is effective in produc
 | Safety audit-chain integrity | src/do/safety-interlock.ts | tests/safety-interlock-direct.test.mts | Source located; test located | Independent verification, tamper tests and production evidence |
 | Mission safety constraints | src/do/mission-brain.ts | tests/mission-brain-safety.test.mts | Source and static guard test located | Static source assertions do not replace runtime adversarial tests |
 | Tenant authorization boundary | src/auth.ts and route-specific authorization paths | tests/auth-tenant.test.mts; additional tenant-isolation tests exist in package scripts | Source/test candidates located | Build a control-by-control cross-tenant test map and run the relevant suites on a named commit |
-| Private engineering health | src/routes/engineering-health.ts | tests/engineering-health.test.mts (referenced by package script) | Source located; test path referenced | Verify exact test file exists and inspect it; health route is D1-only, not whole-platform readiness |
+| Private engineering health | src/routes/engineering-health.ts | tests/engineering-health.test.mts | Source and test located; test assertions inspected | Health route is D1-only, not whole-platform readiness; link the test result to a completed CI run |
 | Software supply chain | package.json and repository CI/security workflows | workflow files and artifacts require separate inspection | Partial inventory | Capture current workflow names, commit SHAs, run IDs, SBOM/provenance artifacts and dependency audit output |
 | Cryptographic key lifecycle | docs/ASTON-AUPC-PHASE-3-KEY-AUTHORITY-DESIGN.md (PR #115) | Adversarial implementation tests not yet evidenced | Design located in prior merged work | Implement only after design review; test rotation, retirement, revocation, compromise timing, immutable events and no private-key persistence |
 | Multi-cloud policy interoperability | docs/strategy/ASTON-GLOBAL-BLUE-OCEAN-STRATEGY-v1.md (PR #116) | No provider interoperability tests evidenced in this inventory | Design only | Define provider-neutral policy contract and synthetic adapter conformance tests before provider integration |
@@ -63,13 +63,13 @@ It distinguishes VALID, INVALID and INDETERMINATE. It does not itself provide a 
 
 ### 3.3 Proof issuance and receipt storage
 
-The inspected proof route consumes a trusted source record and signs an AUPC envelope. The route test uses synthetic Ed25519 keys, a fake trusted source and an in-memory receipt namespace. This is useful route-level evidence but does not prove Durable Object persistence across a real Miniflare restart or production deployment.
+The inspected proof route consumes a trusted source record and signs an AUPC envelope. The route test uses synthetic Ed25519 keys, a fake trusted source and an in-memory receipt namespace. The Cloudflare CI workflow separately defines a Miniflare AUPC receipt SQLite Durable Object job intended to verify idempotency, tenant isolation and restart persistence. The job's existence does not prove it passed for the current main commit, and neither local CI nor route fixtures prove production deployment.
 
 The inspected AupcReceiptStore uses tenant and operation uniqueness, validates receipt claims, and installs SQLite triggers against update/delete. Its implementation source exists; this register does not claim that the live Worker has the required binding.
 
 ### 3.4 SafetyInterlock
 
-The inspected direct test exercises the actual SafetyInterlock class but supplies a fake SQL storage harness. It checks approval pending/decision/replay behavior and audit-chain verification. The harness does not establish Cloudflare SQLite transactional or restart semantics. Those require Miniflare-backed tests.
+The inspected direct test exercises the actual SafetyInterlock class but supplies a fake SQL storage harness. It checks approval pending/decision/replay behavior and audit-chain verification. The workflow also defines a Miniflare direct SAFETY SQLite Durable Object job for rate-window persistence. These are separate evidence layers: the direct test does not establish SQLite restart semantics, and the workflow definition is not proof of a successful run.
 
 ### 3.5 Engineering health
 
