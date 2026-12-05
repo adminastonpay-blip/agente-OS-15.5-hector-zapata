@@ -107,6 +107,38 @@ test("returns the original durable receipt for repeated tenant-operation issuanc
   assert.deepEqual(secondBody.receipt, firstBody.receipt);
 });
 
+test("rejects a changed trusted operation record instead of overwriting its receipt", async () => {
+  const { env, source } = await makeEnv();
+  const issue = () => handleProofIssue(
+    "/v1/proof/issue",
+    req({ schema_version: "1.0.0", operation_id: "op-123" }),
+    env, identity, json,
+  );
+  const first = await issue();
+  assert.equal(first?.status, 201);
+  source.fetch = async () => response({ ...record, evidence_digest: "b".repeat(64) });
+  const changed = await issue();
+  assert.equal(changed?.status, 409);
+});
+
+test("keeps the same operation identifier isolated across tenants", async () => {
+  const { env, source, receipts } = await makeEnv();
+  const first = await handleProofIssue(
+    "/v1/proof/issue",
+    req({ schema_version: "1.0.0", operation_id: "op-123" }),
+    env, identity, json,
+  );
+  source.fetch = async () => response({ ...record, tenant_id: "tenant-b" });
+  const second = await handleProofIssue(
+    "/v1/proof/issue",
+    req({ schema_version: "1.0.0", operation_id: "op-123" }),
+    env, { ...identity, tenant: "tenant-b" }, json,
+  );
+  assert.equal(first?.status, 201);
+  assert.equal(second?.status, 201);
+  assert.equal(receipts.size, 2);
+});
+
 test("fails closed when proof source or signing configuration is missing", async () => {
   const { env } = await makeEnv();
   const noSource = await handleProofIssue("/v1/proof/issue", req({ schema_version: "1.0.0", operation_id: "op-123" }),
