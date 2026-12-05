@@ -117,6 +117,18 @@ test("fails closed when proof source or signing configuration is missing", async
   assert.equal(noKey?.status, 503);
 });
 
+test("fails closed when durable receipt storage is not bound", async () => {
+  const { env } = await makeEnv();
+  const result = await handleProofIssue(
+    "/v1/proof/issue",
+    req({ schema_version: "1.0.0", operation_id: "op-123" }),
+    { ...env, AUPC_RECEIPTS: undefined },
+    identity,
+    json,
+  );
+  assert.equal(result?.status, 503);
+});
+
 test("rejects anonymous identity and invalid request", async () => {
   const { env } = await makeEnv();
   const anonymous = await handleProofIssue("/v1/proof/issue", req({ schema_version: "1.0.0", operation_id: "op-123" }),
