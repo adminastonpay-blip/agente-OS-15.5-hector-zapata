@@ -113,7 +113,13 @@ export async function authenticate(req: Request, env: Env): Promise<Identity | n
   // Sensors can use a dedicated secret. Until it is configured, retain the
   // legacy API_KEY fallback so existing sensors are not interrupted during rollout.
   const sensorKey = req.headers.get("X-Sensor-Key");
-  const configuredSensorKey = env.SENSOR_API_KEY || env.API_KEY;
+  // A dedicated sensor secret must be distinct from the privileged API key.
+  const dedicatedSensorKey = env.SENSOR_API_KEY;
+  if (
+    dedicatedSensorKey && env.API_KEY &&
+    timingSafeEqual(dedicatedSensorKey, env.API_KEY)
+  ) return null;
+  const configuredSensorKey = dedicatedSensorKey || env.API_KEY;
   if (configuredSensorKey && sensorKey && timingSafeEqual(sensorKey, configuredSensorKey)) {
     return {
       actor: "lb-sensor",
