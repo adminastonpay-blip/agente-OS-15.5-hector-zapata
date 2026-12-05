@@ -110,9 +110,11 @@ export async function authenticate(req: Request, env: Env): Promise<Identity | n
     };
   }
 
-  // Sensor credentials share the API secret but receive a non-privileged role.
+  // Sensors can use a dedicated secret. Until it is configured, retain the
+  // legacy API_KEY fallback so existing sensors are not interrupted during rollout.
   const sensorKey = req.headers.get("X-Sensor-Key");
-  if (env.API_KEY && sensorKey && timingSafeEqual(sensorKey, env.API_KEY)) {
+  const configuredSensorKey = env.SENSOR_API_KEY || env.API_KEY;
+  if (configuredSensorKey && sensorKey && timingSafeEqual(sensorKey, configuredSensorKey)) {
     return {
       actor: "lb-sensor",
       method: "sensor",
