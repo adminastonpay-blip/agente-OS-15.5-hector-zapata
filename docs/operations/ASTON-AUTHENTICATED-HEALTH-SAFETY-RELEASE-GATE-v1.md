@@ -97,3 +97,30 @@ This procedure does not authorize deployment, production writes, changes to Clou
 - Known limitations:
 
 **Decision rule:** If any required evidence is missing, stale, contradictory, or unauthenticated, the gate remains **NOT ESTABLISHED** and runtime expansion does not proceed.
+
+
+## 9. Read-only production configuration snapshot (2026-12-05)
+
+A read-only Cloudflare account inspection of the existing Worker configuration and deployment history observed:
+
+- The active Worker configuration includes the `SAFETY` Durable Object binding.
+- The active Worker configuration does not include an `AUPC_RECEIPTS` binding.
+- The latest deployment listed at inspection time was created on 2026-12-04. A successful local CI or merged source change does not mean those changes are deployed to this Worker.
+- The Worker settings response exposed an `API_KEY` binding as `plain_text`, rather than `secret_text`. Its value is intentionally not recorded here.
+
+### Security handling for API_KEY
+
+Treat the observed plain-text API key binding as potentially exposed. This is a configuration finding, not proof that an unauthorized party used it.
+
+Required operator-controlled remediation:
+1. Do not copy, quote, log, or distribute the value.
+2. An authorized account owner should review where the key is used and prepare a controlled rotation to a Cloudflare secret binding.
+3. Update dependent clients only through the organization's approved secret-management process.
+4. Verify the new secret binding and authentication behavior in an approved non-production or controlled maintenance procedure before removing the old value.
+5. Review available audit records for unexpected use, without disclosing credential material.
+
+No rotation, binding update, deployment, or production request was performed as part of this inspection. These actions remain outside this documentation-only change and require explicit operational authorization.
+
+### AUPC deployment gap
+
+The source and CI work for AUPC receipt persistence do not establish that the active Worker has the required binding. Because `AUPC_RECEIPTS` was absent from the inspected active configuration, do not claim production AUPC receipt persistence is active. Any reconciliation of bindings must be separately reviewed, tested, and explicitly authorized; do not change the Worker as part of this release gate.
