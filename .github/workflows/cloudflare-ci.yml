@@ -40,6 +40,8 @@ jobs:
         run: npm run test:d1-schema-reconciliation
       - name: D1 local migration runner rollback rehearsal (local only)
         run: npm run test:d1-migration-runner-rollback
+      - name: D1 local schema snapshot rehearsal (local only)
+        run: npm run test:d1-schema-snapshot-rehearsal
       - name: D1 runtime consumer contract rehearsal (local only)
         run: npm run test:d1-runtime-consumer-contract
 

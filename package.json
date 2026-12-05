@@ -23,7 +23,8 @@
     "test:observability": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/observability-request-span.test.mts tests/observability-health-evaluator.test.mts tests/engineering-health.test.mts tests/engineering-audit.test.mts tests/engineering-audit-anchor.test.mts",
     "test:d1-schema-reconciliation": "node scripts/test-d1-schema-reconciliation.mjs",
     "test:d1-migration-runner-rollback": "node scripts/test-d1-migration-runner-rollback.mjs",
-    "test:d1-runtime-consumer-contract": "node scripts/test-d1-runtime-consumer-contract.mjs"
+    "test:d1-runtime-consumer-contract": "node scripts/test-d1-runtime-consumer-contract.mjs",
+    "test:d1-schema-snapshot-rehearsal": "node scripts/test-d1-schema-snapshot-rehearsal.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261106.1",
