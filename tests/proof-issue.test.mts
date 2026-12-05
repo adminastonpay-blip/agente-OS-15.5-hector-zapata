@@ -28,14 +28,34 @@ function response(data: unknown, status = 200) {
 function makeEnv(overrides: Record<string, unknown> = {}) {
   const pairPromise = crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const source = { fetch: async (_url: string, _init: RequestInit) => response(record) };
+  const receipts = new Map<string, { source_digest: string; receipt_id: string; envelope: unknown }>();
+  const receiptNamespace = {
+    idFromName: (name: string) => name,
+    get: (_id: string) => ({
+      fetch: async (_url: string, init: RequestInit) => {
+        const claim = JSON.parse(String(init.body));
+        const key = claim.tenant_id + ":" + claim.operation_id;
+        const existing = receipts.get(key);
+        if (existing) {
+          if (existing.source_digest !== claim.source_digest) {
+            return response({ ok: false, error: "receipt_operation_conflict" }, 409);
+          }
+          return response({ ok: true, created: false, receipt_id: existing.receipt_id, envelope: existing.envelope });
+        }
+        receipts.set(key, { source_digest: claim.source_digest, receipt_id: claim.receipt_id, envelope: claim.envelope });
+        return response({ ok: true, created: true, receipt_id: claim.receipt_id, envelope: claim.envelope }, 201);
+      },
+    }),
+  };
   return pairPromise.then(async (pair) => {
     const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
     const rawPublic = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
     const b64 = btoa(String.fromCharCode(...pkcs8)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
     return {
-      env: { AUPC_PROOF_SOURCE: source, AUPC_SIGNING_KEY_PKCS8_B64URL: b64, AUPC_KEY_ID: "test-key-1", ...overrides } as any,
+      env: { AUPC_PROOF_SOURCE: source, AUPC_RECEIPTS: receiptNamespace, AUPC_SIGNING_KEY_PKCS8_B64URL: b64, AUPC_KEY_ID: "test-key-1", ...overrides } as any,
       publicKey: await importEd25519PublicKey(rawPublic),
       source,
+      receipts,
     };
   });
 }
