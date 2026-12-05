@@ -43,8 +43,16 @@ index_name = "aston-rag-staging-index"
 name = "SAFETY"
 class_name = "SafetyInterlock"
 
+[[durable_objects.bindings]]
+name = "AUPC_RECEIPTS"
+class_name = "AupcReceiptStore"
+
 # The new Worker name gives this staging deployment isolated DO namespaces.
 [exports.SafetyInterlock]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.AupcReceiptStore]
 type = "durable-object"
 storage = "sqlite"
 
