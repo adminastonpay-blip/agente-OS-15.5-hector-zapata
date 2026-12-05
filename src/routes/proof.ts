@@ -2,6 +2,8 @@ import type { Env, Identity } from "../types";
 import {
   importEd25519PrivateKey,
   signAttestation,
+  canonicalizeJson,
+  sha256Hex,
   type JsonValue,
 } from "../core/attestation";
 
@@ -76,6 +78,9 @@ export async function handleProofIssue(
   if (!env.AUPC_PROOF_SOURCE) {
     return json({ ok: false, error: "aupc_proof_source_unavailable" }, 503);
   }
+  if (!env.AUPC_RECEIPTS) {
+    return json({ ok: false, error: "aupc_receipt_store_unavailable" }, 503);
+  }
   if (!env.AUPC_SIGNING_KEY_PKCS8_B64URL || !env.AUPC_KEY_ID) {
     return json({ ok: false, error: "aupc_signing_configuration_unavailable" }, 503);
   }
@@ -134,11 +139,17 @@ export async function handleProofIssue(
   }
 
   try {
+    const sourceDigest = await sha256Hex(canonicalizeJson(record));
+    const tenantPartition = await sha256Hex(`ASTON_AUPC_RECEIPT_STORE_V1:${record.tenant_id}`);
+    const receiptStore = env.AUPC_RECEIPTS.get(
+      env.AUPC_RECEIPTS.idFromName(`aston-aupc-tenant-v1:${tenantPartition}`),
+    );
     const privateKey = await importEd25519PrivateKey(decodeBase64Url(env.AUPC_SIGNING_KEY_PKCS8_B64URL));
+    const receiptId = crypto.randomUUID();
     const payload: JsonValue = {
       receipt_type: "ASTON_AUPC",
       schema_version: "1.0.0",
-      receipt_id: crypto.randomUUID(),
+      receipt_id: receiptId,
       issuer: "ASTON_OS",
       tenant_id: record.tenant_id,
       principal: { actor_id: record.actor_id, authority_ref: record.authority_ref },
@@ -164,7 +175,34 @@ export async function handleProofIssue(
     const envelope = await signAttestation(
       payload, privateKey, env.AUPC_KEY_ID, crypto.randomUUID(),
     );
-    return json({ ok: true, receipt: envelope }, 201);
+    let storedResponse: Response;
+    try {
+      storedResponse = await receiptStore.fetch("https://aupc-receipts.internal/claim", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          tenant_id: record.tenant_id,
+          operation_id: record.operation_id,
+          receipt_id: receiptId,
+          source_digest: sourceDigest,
+          envelope,
+        }),
+      });
+    } catch {
+      return json({ ok: false, error: "aupc_receipt_store_unavailable" }, 503);
+    }
+    const stored = await storedResponse.json<{
+      ok?: boolean; created?: boolean; receipt_id?: string; envelope?: unknown; error?: string;
+    }>().catch(() => null);
+    if (!storedResponse.ok || !stored?.ok || !stored.envelope || !stored.receipt_id) {
+      const status = storedResponse.status === 409 ? 409 : 503;
+      return json({ ok: false, error: stored?.error || "aupc_receipt_persistence_failed" }, status);
+    }
+    return json({
+      ok: true,
+      receipt: stored.envelope,
+      idempotent_replay: stored.created !== true,
+    }, stored.created === true ? 201 : 200);
   } catch {
     return json({ ok: false, error: "aupc_receipt_signing_failed" }, 503);
   }
