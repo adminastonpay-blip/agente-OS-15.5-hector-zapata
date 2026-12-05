@@ -27,6 +27,7 @@ export default {
   async fetch(request: Request, env: any): Promise<Response> {
     try {
       const mode = new URL(request.url).searchParams.get("mode") || "seed";
+      if (mode === "ready") return Response.json({ ok: true, ready: true });
       const tenantA = env.AUPC_RECEIPTS.get(env.AUPC_RECEIPTS.idFromName("tenant-a-test-partition"));
       const tenantB = env.AUPC_RECEIPTS.get(env.AUPC_RECEIPTS.idFromName("tenant-b-test-partition"));
       const post = (stub: DurableObjectStub, path: string, body: unknown) =>
