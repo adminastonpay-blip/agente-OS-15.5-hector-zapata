@@ -134,10 +134,20 @@ export async function handleDefense(
   // Human decision passthrough to SafetyInterlock
   if (path === "/v1/defense/approve" && req.method === "POST") {
     if (!env.SAFETY) return json({ ok: false, error: "SAFETY DO not bound" }, 503);
-    const body = await req.json<any>().catch(() => ({}));
-    const approval_id = String(body.approval_id || "");
-    if (!approval_id) return json({ ok: false, error: "approval_id required" }, 400);
-    const approved = body.approved !== false;
+    const body = await req.json<unknown>().catch(() => null);
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return json({ ok: false, error: "invalid_approval_request" }, 400);
+    }
+    const request = body as Record<string, unknown>;
+    if (typeof request.approval_id !== "string" ||
+        !request.approval_id.trim() || request.approval_id.length > 128) {
+      return json({ ok: false, error: "approval_id required" }, 400);
+    }
+    if (request.approved !== undefined && typeof request.approved !== "boolean") {
+      return json({ ok: false, error: "approved must be a boolean" }, 400);
+    }
+    const approval_id = request.approval_id;
+    const approved = request.approved ?? true;
     // The actor must come from the authenticated identity, never caller-controlled JSON.
     const operator = identity.actor;
     const stub = env.SAFETY.get(env.SAFETY.idFromName(tenantKeySafe(identity)));
