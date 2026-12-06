@@ -164,7 +164,7 @@ function validPolicy(value: OtsBitcoinPolicy): boolean {
     Number.isSafeInteger(value.requiredConfirmations) && value.requiredConfirmations >= 1 &&
     (value.minimumVerificationProgress === undefined ||
       (Number.isFinite(value.minimumVerificationProgress) &&
-        value.minimumVerificationProgress >= 0 && value.minimumVerificationProgress <= 1));
+        value.minimumVerificationProgress >= 0.9999 && value.minimumVerificationProgress <= 1));
 }
 
 function normalizedWarnings(value: string | string[] | undefined): string[] {
