@@ -88,3 +88,51 @@ jobs:
       version: v0.1.1
       verify: true
       artifact-name: aston-slsa-provenance-${{ github.sha }}
+
+  verify-slsa-provenance:
+    name: Independent SLSA provenance verification
+    needs: [dependency-and-sbom, slsa-provenance]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Download exact build evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" \
+            --name "aston-build-evidence-${GITHUB_SHA}" --dir evidence
+          gh run download "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" \
+            --name "aston-slsa-provenance-${GITHUB_SHA}" --dir provenance
+          test -s evidence/aston-sbom.spdx.json
+          test -s evidence/aston-worker-bundle/index.js
+          test -s evidence/aston-worker-bundle.sha256
+          test -s provenance/provenance.intoto.json
+
+      - name: Independently verify signature, builder, source, and all subjects
+        uses: slsa-framework/actions/verify/build@319b4deaa17afa912337a6f797b78fbe611eaf0a
+        with:
+          attestation: provenance/provenance.intoto.json
+          artifacts: |
+            evidence/aston-sbom.spdx.json
+            evidence/aston-sbom.spdx.json.sha256
+            evidence/aston-worker-bundle/README.md
+            evidence/aston-worker-bundle/index.js
+            evidence/aston-worker-bundle/index.js.map
+            evidence/aston-worker-bundle.sha256
+          expected-source: github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata
+          expected-branch: main
+          trusted-builders: |
+            https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/.github/workflows/supply-chain-assurance.yml@refs/heads/main
+          builder: |
+            https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/.github/workflows/supply-chain-assurance.yml@refs/heads/main=sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
+          signer: |
+            sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
+          require-signatures: true
+          spec: "1.2"
+          level: 2
+          verbose: true
