@@ -49,6 +49,8 @@ async function fixture() {
 
   const root = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const rootPublicRaw = new Uint8Array(await crypto.subtle.exportKey("raw", root.publicKey));
+  const distribution = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const distributionPublicRaw = new Uint8Array(await crypto.subtle.exportKey("raw", distribution.publicKey));
   const payload: AupcTrustBundlePayload = {
     schema: "aston.aupc.trust-bundle",
     schema_version: "1.0.0",
@@ -70,7 +72,7 @@ async function fixture() {
     payload,
     payload_digest: payloadDigest,
     root_signature: {
-      key_id: "offline-root-1",
+      key_id: "offline-distribution-1",
       algorithm: "Ed25519" as const,
       signature_encoding: "base64url" as const,
       signature: rootSignature,
@@ -93,7 +95,7 @@ async function fixture() {
   });
   const manifestSignature = b64url(new Uint8Array(await crypto.subtle.sign(
     "Ed25519",
-    root.privateKey,
+    distribution.privateKey,
     offlineManifestSigningMessage(unsignedPackage.manifest),
   )));
   const packageData = {
@@ -111,6 +113,13 @@ async function fixture() {
     expectedTenantId: "tenant-offline-test",
     now: "2026-12-07T00:00:00.000Z",
     verifyRootSignature,
+    verifyManifestSignature: async (input: { keyId: string; message: Uint8Array; signature: string }) => {
+      if (input.keyId !== "offline-distribution-1") return false;
+      const padded = input.signature.replace(/-/g, "+").replace(/_/g, "/");
+      const raw = Uint8Array.from(atob(padded + "=="), (c) => c.charCodeAt(0));
+      const publicKey = await crypto.subtle.importKey("raw", distributionPublicRaw, { name: "Ed25519" }, false, ["verify"]);
+      return crypto.subtle.verify("Ed25519", publicKey, raw, input.message);
+    },
     verifyTimestampProof: async ({ receipt: candidate, proof }: { receipt: unknown; proof: unknown }) =>
       candidate && canonicalizeJson(candidate) === canonicalizeJson(receipt) &&
       canonicalizeJson(proof) === canonicalizeJson(timestampProof) ? trustedTimestamp : null,
