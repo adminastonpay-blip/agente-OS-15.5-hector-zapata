@@ -572,3 +572,39 @@ La versión 2.0 no debe declararse alineada o segura por el mero hecho de añadi
 - **Hito 7 permanece PAUSADO** hasta que exista una LOI o compromiso escrito equivalente de Design Partner y el propietario autorice expresamente su reanudación. Este apartado no satisface ni modifica ese gate.
 - La fase comercial y las conversaciones con potenciales Design Partners continúan siendo la prioridad. No se presume aceptación de clientes, certificación, validación independiente ni despliegue de estas capacidades.
 
+## 12. External security badges and evidence status — 2026-12-06
+
+This section records observable repository configuration and the evidence available at review time. It does not claim certification, conformance, or a badge level that has not been independently established.
+
+### 12.1 OpenSSF Scorecard
+
+- The repository contains `.github/workflows/scorecard.yml`, which runs the OpenSSF Scorecard action and uploads a SARIF report as a workflow artifact.
+- The workflow currently sets `publish_results: false` and explicitly notes that publishing is disabled for private repositories.
+- Therefore Scorecard is **running internally**, but a public scorecard.dev result and a functioning public badge are **not currently established**.
+- Do not add or advertise the public Scorecard badge until the project is eligible for publication, the workflow is configured to publish results in a permitted repository context, and the scorecard.dev endpoint returns a real result for this exact repository.
+- A successful GitHub Actions run or uploaded SARIF artifact is not itself a published Scorecard score or an endorsement.
+
+### 12.2 SLSA Build provenance
+
+- SLSA Build L3 is **not asserted as achieved by this record**. The reviewed workflow inventory and available artifacts did not establish a generated, authenticated SLSA provenance statement (`.intoto.jsonl`) for a named release artifact.
+- A CI pass, dependency audit, SPDX SBOM, Scorecard SARIF, or a workflow badge does not independently establish SLSA Build L3.
+- Before making an L3 claim or adding an L3 badge, retain the actual provenance statement and verify its subject digest, source repository and commit, build definition/entry point, builder identity, parameters, signature/authenticity, and the build platform's L3 isolation and ephemeral-environment guarantees against the applicable SLSA Build specification.
+- Until those checks pass for a specific artifact, use the wording **“SLSA provenance: not yet independently verified”**. Do not publish a guessed `.intoto.jsonl` URL.
+
+### 12.3 OpenSSF Best Practices
+
+- Best Practices is a maintainer-completed assessment, distinct from Scorecard. Registration assigns a numeric project ID; the ID must be obtained from bestpractices.dev and must never be guessed.
+- The current ASTON OS repository is private and proprietary. The Best Practices program's Passing criteria require a publicly readable source repository. Consequently, this repository cannot presently be represented as eligible for the badge while it remains private.
+- Status: **not registered; badge not earned**. Do not place a placeholder or “Passing” badge in README.
+- Reconsider registration only for a separately approved, publicly readable FLOSS project/repository that does not expose ASTON's proprietary engine, secrets, customer information, or confidential evidence. Such a public release requires a separate owner decision, IP/chain-of-title review, security review, and license approval.
+
+### 12.4 README badge publication gate
+
+The following badges may be added only after their respective conditions are satisfied:
+
+- OpenSSF Scorecard: public results are enabled and the scorecard.dev endpoint for the exact repository returns a current score.
+- SLSA Build L3: a specific released artifact has independently verified L3 provenance, and the badge provider's requirements are met.
+- OpenSSF Best Practices: a public eligible project has been registered, the questionnaire has been truthfully completed, and the site reports the earned level.
+
+A badge image is a pointer to evidence, not evidence by itself. Never describe a workflow being present or passing as proof of a security level. Preserve this distinction in investor, customer, and insurer materials.
+
