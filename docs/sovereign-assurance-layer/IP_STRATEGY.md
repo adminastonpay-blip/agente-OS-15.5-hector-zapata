@@ -1,7 +1,7 @@
 # ASTON OS 15.5 — Sovereign Assurance Layer IP Strategy
 
 **Status:** proposed product and intellectual-property boundary; requires owner/legal review before any publication or license grant  
-**Current posture:** ASTON OS repository is private and proprietary. This document does not publish code, change repository visibility, or grant rights to third parties.
+**Current posture (2026-12-06):** the GitHub repository is publicly readable. The source remains unlicensed unless and until an explicit license is approved and published; public visibility does not itself grant an open-source license or transfer ownership. This document records IP boundaries and does not grant third-party rights.
 
 ## 1. Strategic objective
 
