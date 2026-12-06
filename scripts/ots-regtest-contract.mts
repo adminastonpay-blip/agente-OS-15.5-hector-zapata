@@ -123,7 +123,7 @@ try {
 
   const report = {
     network: "regtest", bitcoin_core_chain: (await reader.getBlockchainInfo()).chain,
-    rpc: "127.0.0.1:18443", mining_address_valid: decoded.isvalid, mined_initial_height: 110,
+    rpc: "127.0.0.1:18443", mining_address_valid: decoded.isvalid, replacement_mining_address_valid: replacementAddressInfo.isvalid, mined_initial_height: 110,
     checkpoint_height: checkpointHeight, anchor_height: anchorHeight,
     initial_anchor_hash: anchorHash, initial_anchor_merkle_root: anchorHeader.merkleroot,
     active_chain_contract: valid.verification, altered_proof_contract: altered.verification,
