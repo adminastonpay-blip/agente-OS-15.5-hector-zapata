@@ -81,6 +81,9 @@ jobs:
       - name: AUPC issuance and independent verifier adversarial tests
         run: npm run test:proof
 
+      - name: Offline OpenTimestamps and Bitcoin anchor adversarial tests
+        run: npm run test:ots
+
       - name: Validate production configuration bundle (dry run only)
         run: npx wrangler deploy --dry-run
 
