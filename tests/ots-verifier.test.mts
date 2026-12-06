@@ -215,6 +215,9 @@ test("accepts an exact previously accepted checkpoint without treating it as rol
       checkpointHeight: 100,
       checkpointHash: checkpoint.blockHash,
       checkpointChainwork: checkpoint.chainwork,
+      activeTipHeight: 115,
+      activeTipHash: hex("e"),
+      activeTipChainwork: hex("f"),
     },
   });
   const result = await verifyOtsBitcoinAnchor(input);
@@ -231,12 +234,32 @@ test("returns INDETERMINATE when a previously accepted checkpoint is no longer a
         checkpointHeight: 90,
         checkpointHash: hex("9"),
         checkpointChainwork: hex("9"),
+        activeTipHeight: 115,
+        activeTipHash: hex("e"),
+        activeTipChainwork: hex("f"),
       },
     },
   );
   const result = await verifyOtsBitcoinAnchor(input);
   assert.equal(result.verification, "INDETERMINATE");
   assert.equal(result.reason, "checkpoint_rollback_detected");
+});
+
+test("detects a Bitcoin Core local-state rollback behind the last accepted tip", async () => {
+  const { input } = await fixture(undefined, bitcoin(), {
+    antiRollbackState: {
+      network: "main",
+      checkpointHeight: 100,
+      checkpointHash: checkpoint.blockHash,
+      checkpointChainwork: checkpoint.chainwork,
+      activeTipHeight: 120,
+      activeTipHash: hex("7"),
+      activeTipChainwork: hex("7"),
+    },
+  });
+  const result = await verifyOtsBitcoinAnchor(input);
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "bitcoin_tip_rollback_detected");
 });
 
 test("rejects a policy that weakens the minimum Bitcoin synchronization threshold", async () => {
