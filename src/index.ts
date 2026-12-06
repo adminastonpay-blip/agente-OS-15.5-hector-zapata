@@ -37,6 +37,7 @@ import { handleProvenance } from "./routes/provenance";
 import { handleRisk } from "./routes/risk";
 import { handleGovernedAgents } from "./agents/governed";
 import { handleProofIssue } from "./routes/proof";
+import { handleProofVerify } from "./routes/proof-verify";
 
 import { handleStagingAudit } from "./audit/staging-endpoint";
 import { isStagingRouteAllowed } from "./audit/staging-route-guard";
@@ -402,6 +403,9 @@ async function handleRequest(req: Request, env: Env, traceContext: TraceContext)
 
     const proofIssue = await handleProofIssue(path, req, env, identity, json);
     if (proofIssue) return proofIssue;
+
+    const proofVerify = await handleProofVerify(path, req, env, json);
+    if (proofVerify) return proofVerify;
 
     const auditAnchorVerification = await handleEngineeringAuditAnchorVerification(path, req, env, identity, json, traceContext);
     if (auditAnchorVerification) return auditAnchorVerification;

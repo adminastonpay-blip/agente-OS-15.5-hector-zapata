@@ -18,7 +18,7 @@ const PUBLIC_POST_PATHS = new Set([
   "/v1/solve", "/v1/tts", "/v1/speech", "/v1/voice",
   "/v1/risk/score", "/v1/defense/triage", "/v1/constitution/check",
   "/v1/economy/quote", "/v1/crypto/identity", "/v1/crypto/sign",
-  "/v1/validate",
+  "/v1/validate", "/v1/proof/verify",
 ]);
 
 export type TrustedTenantPlan = "free" | "pro" | "sovereign" | "gov";
