@@ -197,7 +197,6 @@ The intended result is independent verification of the cryptographic trust chain
 ## 12. Independent distribution channel — threat model, controls, and acceptance gates
 
 The distribution plane is deliberately separate from the issuer, registry write authority, and trust-root authority. Mirrors are untrusted transport and availability components: compromise of a mirror must not permit an attacker to mint a trusted bundle, alter a pinned root, or roll a regulator back to an older accepted state.
-
 ### Security objectives and trust boundaries
 
 - Preserve authenticity, integrity, scope, freshness, provenance, and monotonic continuity of every distributed Trust Bundle.
@@ -397,7 +396,6 @@ No upstream binary, wheel, source code, test vector or license is added to the p
 
 
 ### 14.6 Public Bitcoin header cross-check and Bitcoin Core regtest contract — Hito 6 evidence boundary
-
 The official-source build and offline corpus workflow adds a separate evidence step for the two complete upstream vectors (hello-world.txt.ots and empty.ots). It replays the operations emitted by the pinned OTS parser from the exact payload SHA-256, downloads each 80-byte header independently from Blockstream Esplora and mempool.space, and checks:
 
 - both explorers agree on the block hash and raw 80-byte header for the attested height;
@@ -585,10 +583,12 @@ This section records the public repository state and evidence available at revie
 
 ### 12.2 SLSA Build provenance
 
-- SLSA Build L3 is **not asserted as achieved by this record**. The reviewed workflow inventory and available artifacts did not establish a generated, authenticated SLSA provenance statement (`.intoto.jsonl`) for a named release artifact.
-- A CI pass, dependency audit, SPDX SBOM, Scorecard SARIF, or a workflow badge does not independently establish SLSA Build L3.
-- Before making an L3 claim or adding an L3 badge, retain the actual provenance statement and verify its subject digest, source repository and commit, build definition/entry point, builder identity, parameters, signature/authenticity, and the build platform's L3 isolation and ephemeral-environment guarantees against the applicable SLSA Build specification.
-- Until those checks pass for a specific artifact, use the wording **“SLSA provenance: not yet independently verified”**. No SLSA L3 badge is published in README.
+- SLSA Build L3 is **not asserted as achieved**. The 2026-12-06 main-branch run generated a Sigstore bundle containing an in-toto SLSA provenance v1 statement for the SPDX SBOM evidence, not for a Worker release artifact.
+- The retained file is named `provenance.intoto.json` inside the GitHub Actions provenance artifact; it is a Sigstore bundle (media type `application/vnd.dev.sigstore.bundle.v0.3+json`), not a newline-delimited `.intoto.jsonl` file.
+- The SBOM subject digest and checksum-file subject digest are recorded in the statement. The SBOM bytes were retrieved and their SHA-256 matched the subject digest. The GitHub artifact ZIP digest also matched the artifact API's reported digest.
+- The bundle has **not yet passed independent signature verification with `slsa-verifier`** in this environment; the verifier binary was not installed. Presence of a certificate, transparency-log material, a successful attestation job, and matching digests are not substitutes for running the verifier against the expected repository, workflow, ref, and artifact.
+- This is watcher provenance for SBOM evidence. It does not establish provenance for a named Worker release, and the available evidence does not establish all Build L3 requirements, including the required build-platform isolation and hardening guarantees.
+- A CI pass, dependency audit, SPDX SBOM, Scorecard SARIF, or workflow badge does not independently establish SLSA Build L3. Do not publish an L3 badge or claim L3 until the release artifact, provenance, verifier result, and platform requirements are independently evidenced.
 
 ### 12.3 OpenSSF Best Practices
 
@@ -598,7 +598,6 @@ This section records the public repository state and evidence available at revie
 - The assessment questionnaire must be completed truthfully with evidence. In particular, do not claim an open-source license unless the owner has approved and actually published the applicable license.
 
 ### 12.4 README badge publication gate
-
 - OpenSSF Best Practices: badge reflects project 16840's live status; do not describe an earned level until the site reports it.
 - OpenSSF Scorecard: public results are enabled by this PR's workflow change; the badge remains pending until a successful run publishes a result for this repository.
 - SLSA Build L3: no badge until a specific released artifact has independently verified L3 provenance.
@@ -615,3 +614,30 @@ A badge image is a pointer to evidence, not evidence by itself. Never describe a
 - The repository has not yet undergone a complete human-reviewed public-release/IP/secret audit. GitHub Actions Secret Leak Scan and Dependency Vulnerability Audit both failed on the first observed public push; their job logs were unavailable from GitHub at inspection time, so the cause is unresolved. Do not assume these failures are harmless or that no secret is exposed.
 - Before treating this repository as a deliberate public release, review the full Git history, current and historical secrets, customer/private evidence, internal endpoints, policy logic, and chain of title. Rotate any credential that may have been committed, even if later deleted from the current tree.
 - This visibility change does not authorize migration, production deployment, publication of signing keys, a real Trust Manifest, or merging unrelated PRs. Preserve the existing ASTON 15.5 behavior and keep proprietary signing custody and customer data out of public history.
+
+## 18. SLSA SBOM provenance evidence and Trust Manifest PR status — 2026-12-06
+
+### 18.1 Main-branch SBOM provenance
+
+- Source commit: `d2fb2e58672fe4bf086e3c7bcdcc843e1bce51ff` (merge commit for PR #158).
+- Workflow: `ASTON Supply Chain Assurance`, run ID `47631458542`; both `Dependency audit and SPDX SBOM` and `Signed SLSA provenance for SBOM evidence / attest` completed successfully.
+- Provenance artifact: `aston-slsa-provenance-d2fb2e58672fe4bf086e3c7bcdcc843e1bce51ff`, artifact ID `15980500212`.
+- Downloaded archive SHA-256: `1b10022e4c3d9d5a56edd21c0216c29a8b810aa4a92b7cb2aaf5f95731c77602` (matches GitHub artifact API digest).
+- Extracted statement file: `provenance.intoto.json`; SHA-256: `fcb9c089183e396aef6e9e2da5e6c64a803f909e7858ddb9726745da3b78edfb`.
+- SBOM artifact: `aston-sbom-d2fb2e58672fe4bf086e3c7bcdcc843e1bce51ff`, artifact ID `15980221307`.
+- SBOM archive SHA-256: `72df2da66b2d4921f62df162b96c342e8066be8d177afe92ec4f95073c40b695` (matches GitHub artifact API digest).
+- Extracted `aston-sbom.spdx.json` SHA-256: `ca83051ece53587b7b904b425443825cbaf111978f4015828f6669f40806cb5c`; this matches the provenance statement's SBOM subject digest.
+- Extracted checksum file SHA-256: `4fde668c6eb0ca5c31dc73ba533f1d7385abf93e625f218cab54d8b36e27e258`; this matches the second subject digest in the statement.
+- The statement declares predicate type `https://slsa.dev/provenance/v1`, watcher build type, source repository `adminastonpay-blip/agente-OS-15.5-hector-zapata`, ref `refs/heads/main`, and source commit `d2fb2e58672fe4bf086e3c7bcdcc843e1bce51ff`.
+- **Verification status: PARTIAL.** The attestation job succeeded and subject digests match. Independent cryptographic verification with `slsa-verifier` was not performed because the verifier binary was unavailable in the inspection environment. No claim is made that the certificate chain, DSSE signature, Rekor inclusion proof, expected identity constraints, or all platform guarantees have been independently verified.
+- **SLSA status: Build L3 NOT ACHIEVED / NOT CLAIMED.** The generated provenance covers SBOM evidence only, not a release Worker artifact. Build L3 isolation/hardening evidence and independent verifier output remain outstanding.
+
+### 18.2 Trust Manifest verifier PR #155
+
+- PR #155 (`feat(trust): add offline Trust Manifest signature verifier`) remains **OPEN and DRAFT**, head commit `a57e95f07113c25345dfc14569158ff67b212dcb`; it has not been merged.
+- The observed pull-request workflow run for that head commit reported seven failed workflows: RAG Tenant Isolation TDD, ASTON Supply Chain Assurance, Dependency Vulnerability Audit, ASTON Engineering API CI, Cloudflare CI, Secret Leak Scan, and ASTON OS Audit Staging Validation.
+- The Cloudflare bot reported the preview build as **Failed / Not deployed** for that commit.
+- GitHub returned unavailable/404 log blobs when the failed job logs were requested. Therefore, the causes of the failures are **unresolved**; do not infer that they are transient or unrelated to PR #155.
+- The PR must remain unmerged until the branch is reconciled with current `main`, the failures are diagnosed from reproducible reruns, the dedicated `npm run test:trust-manifest` test passes, all required CI checks pass, and an independent code/security review approves the narrow verifier scope.
+- The verifier's stated boundary remains limited to the Ed25519 envelope signature and independently pinned test trust root. It does not validate CI provenance, full Trust Manifest schema, SBOM, IP digests, OTS/Bitcoin anchoring, revocation, or key lifecycle.
+
