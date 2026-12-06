@@ -303,6 +303,22 @@ export async function verifyOtsBitcoinAnchor(
     });
   }
 
+  let activeTipHash: string;
+  let activeTipHeader: BitcoinCoreBlockHeader;
+  try {
+    activeTipHash = await input.bitcoin.getBlockHash(chain.blocks);
+    activeTipHeader = await input.bitcoin.getBlockHeader(activeTipHash);
+  } catch {
+    return indeterminate("bitcoin_node_unavailable", evidence);
+  }
+  if (activeTipHash !== chain.bestblockhash || activeTipHeader.hash !== activeTipHash ||
+      activeTipHeader.height !== chain.blocks || activeTipHeader.chainwork !== chain.chainwork) {
+    return indeterminate("bitcoin_node_unsynchronized", {
+      ...evidence, bitcoin_network: chain.chain, active_tip_height: chain.blocks,
+      active_tip_hash: chain.bestblockhash,
+    });
+  }
+
   if (chain.blocks < input.trustedCheckpoint.height ||
       checkpointActiveHash !== input.trustedCheckpoint.blockHash ||
       checkpointHeader.hash !== input.trustedCheckpoint.blockHash ||
