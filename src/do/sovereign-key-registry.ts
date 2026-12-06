@@ -312,32 +312,6 @@ export class SovereignKeyRegistry {
       }
     }
 
-    if (request.method === "GET" && url.pathname === "/v1/trust-bundles/payload") {
-      try {
-        const history = this.readHistory();
-        const keys = Array.from(new Set(history.map((event) => event.key_id)))
-          .sort()
-          .map((keyId) => project(history, keyId))
-          .filter((key): key is ProjectedKey => key !== null);
-        const last = history[history.length - 1];
-        const payload = {
-          schema: "aston.aupc.trust-bundle-payload",
-          schema_version: "1.0.0",
-          registry_id: last?.registry_id ?? "uninitialized",
-          issuer_id: last?.issuer_id ?? "uninitialized",
-          registry_version: history.length,
-          issued_at: new Date().toISOString(),
-          previous_bundle_digest: null,
-          event_log_head: last?.event_hash ?? null,
-          event_count: history.length,
-          keys,
-        };
-        return Response.json({ ok: true, payload, payload_digest: await sha256(canonical(payload)) });
-      } catch {
-        return Response.json({ ok: false, error: "registry_history_unavailable" }, { status: 503 });
-      }
-    }
-
     return Response.json({ ok: false, error: "not_found" }, { status: 404 });
   }
 }
