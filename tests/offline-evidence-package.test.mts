@@ -72,7 +72,7 @@ async function fixture() {
     payload,
     payload_digest: payloadDigest,
     root_signature: {
-      key_id: "offline-distribution-1",
+      key_id: "offline-root-1",
       algorithm: "Ed25519" as const,
       signature_encoding: "base64url" as const,
       signature: rootSignature,
@@ -101,7 +101,7 @@ async function fixture() {
   const packageData = {
     ...unsignedPackage,
     manifest_signature: {
-      key_id: "offline-root-1",
+      key_id: "offline-distribution-1",
       algorithm: "Ed25519" as const,
       signature_encoding: "base64url" as const,
       signature: manifestSignature,
