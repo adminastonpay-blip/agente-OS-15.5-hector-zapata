@@ -343,12 +343,11 @@ This adapter is proprietary ASTON OS source in the existing private repository. 
 
 #### Candidate and integration boundary
 
-The preferred first candidate for Phase 2 is the upstream Python implementation split across:
+The preferred first source candidate for Phase 2 is the upstream Python client release `opentimestamps-client-v0.7.2`, pinned to the full source commit `6d711ab86e00dbb4c5160c2c2b703c551b438856` in `opentimestamps/opentimestamps-client`. GitHub marks the release tag and commit as signature-verified; this status must still be independently checked against the maintainer key in the reproducible build environment before trust is granted.
 
-- `opentimestamps-client==0.8.0` (CLI entry point `ots`), source repository `opentimestamps/opentimestamps-client`.
-- `opentimestamps==0.5.0` (protocol/consensus-critical library), source repository `opentimestamps/python-opentimestamps`.
+At that exact commit, `setup.py` declares `LGPL-3.0-or-later` and the dependency range `opentimestamps>=0.4.0,<0.5.0`. Therefore `opentimestamps==0.5.0` is **not** a compatible assumed pairing for this client release. The exact `python-opentimestamps` source commit and artifact version within the declared 0.4.x range remain to be pinned and verified before the build lock is approved. The official CLI documentation states that proof verification requires a local Bitcoin Core node; a pruned node is supported.
 
-The upstream client declares `LGPL-3.0-or-later`, requires Python >=3.11, and declares the protocol library dependency as `opentimestamps>=0.5.0,<0.6.0`. The CLI documentation states that proof verification requires a local Bitcoin Core node; a pruned node is supported. These are candidate versions for a controlled evaluation, not an approved production dependency or a claim that ASTON has integrated them.
+PyPI separately lists `opentimestamps-client 0.8.0`, but its uploaded artifacts show no build provenance, and the surfaced official GitHub release list identifies 0.7.2 as the latest signed release. Do not treat the PyPI 0.8.0 artifact as equivalent to an official source tag until its source commit, version metadata, dependency range, and maintainer provenance are reconciled. These are evaluation candidates, not approved production dependencies or a claim that ASTON has integrated them.
 
 Preferred architecture: run the upstream `ots` verifier as a separate, unprivileged, operator-managed process in an isolated environment. ASTON invokes it through a narrow local adapter with a read-only proof input and a locally controlled Bitcoin Core RPC endpoint. Do not import LGPL Python modules into the proprietary Worker/runtime, vendor upstream source, or redistribute a combined proprietary binary without written legal review. Record the exact source commit, release artifact hashes, Python runtime, transitive dependency lock with hashes, SBOM, license texts, build provenance and vulnerability scan. The PyPI 0.8.0 artifacts surfaced no build provenance at the time of research; therefore independently rebuild from a reviewed source commit or obtain and verify stronger provenance before trust. The package release SHA-256 must be recorded from the actual downloaded artifact, not copied from an unverified mirror.
 
@@ -370,7 +369,7 @@ The JavaScript client is not the preferred initial provider: the surfaced npm re
 
 #### Official upstream conformance corpus
 
-The initial upstream corpus is sourced from the official `opentimestamps/opentimestamps-client` repository at reviewed source commit `f3a9e92e4dcb89ed93396d71ec808b3290a438c4`. Preserve original files unchanged in a separately attributed test-fixture area only after license review; otherwise fetch them reproducibly in CI by exact commit and verify their Git blob SHA-1 plus a locally recorded SHA-256 before use.
+The initial upstream corpus below was retrieved from the official `opentimestamps/opentimestamps-client` repository at the same pinned source commit `6d711ab86e00dbb4c5160c2c2b703c551b438856`. The listed identifiers are Git blob SHA-1 values returned for those exact paths at that commit; they are **not** raw-file SHA-256 checksums. Before accepting the corpus into a build or test artifact, independently clone that commit, verify the signed tag/commit with the maintainer key, calculate and record SHA-256 over each raw vector, and preserve the upstream originals unchanged with attribution after license review. If fixtures are fetched in CI, pin the commit and verify both the Git blob identity and the independently recorded raw-file SHA-256.
 
 | Upstream vector | Upstream blob SHA-1 | Intended coverage |
 |---|---|---|
