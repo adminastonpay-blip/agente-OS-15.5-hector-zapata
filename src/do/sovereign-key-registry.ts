@@ -285,7 +285,9 @@ export class SovereignKeyRegistry {
         if (body.event_type === "KEY_REGISTERED") {
           const encoded = body.public_key!.public_key_raw_b64url.replace(/-/g, "+").replace(/_/g, "/");
           const raw = Uint8Array.from(atob(encoded + "=".repeat((4 - (encoded.length % 4)) % 4)), (char) => char.charCodeAt(0));
-          if (raw.length !== 32 || await sha256("Ed25519\n" + body.public_key!.public_key_raw_b64url) !== body.public_key!.fingerprint_sha256) {
+          const canonicalKey = btoa(String.fromCharCode(...raw)).replace(/=/g, "").replace(/[+]/g, "-").replaceAll("/", "_");
+          if (raw.length !== 32 || canonicalKey !== body.public_key!.public_key_raw_b64url ||
+              await sha256("Ed25519\n" + canonicalKey) !== body.public_key!.fingerprint_sha256) {
             return Response.json({ ok: false, error: "registry_public_key_fingerprint_invalid" }, { status: 400 });
           }
         }
