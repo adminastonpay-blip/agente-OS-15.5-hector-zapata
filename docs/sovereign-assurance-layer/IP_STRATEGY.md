@@ -150,3 +150,45 @@ A regulator must be able to pin an independently authenticated registry root and
 
 This boundary is a product/IP architecture statement, not a claim of patent exclusivity, legal protection, regulator recognition, or public release.
 
+
+## 11. Independent Trust Bundle distribution — offline regulator operation
+
+The Trust Bundle is the portable, signed snapshot of public-key material and key lifecycle state. Its purpose is to let a regulator validate the trust chain locally, without an online dependency on ASTON or on the live Sovereign Key Registry during verification.
+
+### 11.1 Artifact and publication model
+
+- Distribute each bundle as a versioned, immutable JSON artifact with its payload digest, Ed25519 root signature, registry version, event-log checkpoint, issue time, validity window, and predecessor bundle digest.
+- Publish the artifact through regulator-controlled independent repositories or mirrors. A regulator may also receive the exact same artifact through controlled offline transfer (for example, approved removable media or a regulator-managed evidence exchange).
+- Publish a detached checksum/manifest and release metadata alongside the artifact. The checksum detects transfer corruption; authenticity comes from validating the bundle's root signature against a root key pinned independently by the regulator.
+- Mirrors are distribution channels only. They are not trust authorities and must not be able to replace the pinned root or silently reset the accepted version.
+- Preserve immutable historical artifacts and publication metadata so a regulator can reproduce which trust snapshot was used for a past decision.
+
+### 11.2 Regulator bootstrap and local verification
+
+- Before receiving a bundle, the regulator provisions the registry root public key through an authenticated out-of-band ceremony and records its key identifier, fingerprint, approval record, and applicable scope in regulator-controlled configuration.
+- A root key included in a bundle is never accepted as its own trust anchor. Root rollover requires a separately authenticated transition, dual-control approval, archival of the prior root, and a documented recovery/revocation procedure.
+- The regulator downloads or imports the bundle once, then verifies its canonical payload digest and domain-separated Ed25519 root signature locally.
+- The verifier checks registry and issuer scope, schema version, issue/not-before/expiry times, registry version, predecessor digest, event-log checkpoint shape, and all public-key lifecycle records.
+- The regulator supplies its last accepted registry version and predecessor digest from local durable state. A lower version or unexpected predecessor is rejected as rollback/chain discontinuity. The verifier library itself does not pretend that in-memory state survives a process restart.
+- After the bundle is accepted, receipt verification resolves the signing key and its lifecycle status from the bundle's local key list. No call to ASTON, the registry Worker, or a hosted verification endpoint is made by this path.
+- Timestamp/transparency evidence remains a separate trust input. The regulator must validate it using its own offline-capable verifier and trusted time/evidence source; a bundle signature does not make an unverified receipt timestamp trustworthy.
+- Missing, expired, malformed, incorrectly signed, rolled-back, or scope-mismatched bundles fail closed. Missing or invalid timestamp proof yields INDETERMINATE, never VALID.
+
+### 11.3 Continuity, caching, and operational controls
+
+- Retain the exact accepted bundle bytes, digest, registry version, predecessor digest, root identifier, validation time, and verification software version in regulator-controlled evidence storage.
+- Update local anti-rollback state atomically only after successful bundle validation and required human approval. Back up that state under the regulator's own retention and recovery policy.
+- Set bundle expiry and refresh cadence according to risk. Expiry is evaluated against the regulator's trusted local clock; a bundle cannot declare its own clock or extend its own validity.
+- Monitor mirror availability and compare artifacts across independent channels. An unavailable mirror does not prevent verification of an already accepted, still-valid local bundle; an expired bundle cannot be made valid merely because a mirror is unavailable.
+- Treat revocation and compromise as distinct lifecycle facts. Ordinary revocation preserves a receipt only when an independently validated timestamp proves it predates the revocation boundary; compromise invalidates receipts at or after the compromise-effective boundary.
+- Record root rotation, bundle acceptance/rejection, rollback alerts, and manual recovery decisions in the regulator's own audit system.
+
+### 11.4 Current implementation and release status
+
+- src/core/aupc-trust-bundle.ts implements the signed bundle contract and root-signature, scope, validity, version, and predecessor checks.
+- src/sdk/independent-regulator.ts exposes verifyAupcTrustBundle and verifyAupcEvidencePackageWithTrustBundle. The latter resolves signing keys from the already supplied verified bundle and delegates timestamp proof validation to a caller-owned verifier. It contains no ASTON URL, network fetch, registry client, credential, or implicit root-key bootstrap.
+- The regulator must persist and resupply its minimum accepted registry version and predecessor digest. This prevents rollback across sessions only when the regulator maintains that state durably outside the SDK.
+- The SDK accepts a locally provisioned root-verification callback; root custody, root ceremony, mirror operations, offline timestamp infrastructure, and regulator cache/state management remain deployment responsibilities and are not implemented or claimed as deployed by this code change.
+- The repository and SDK remain private and UNLICENSED. This section does not publish a public mirror, create a public package, grant Apache-2.0 rights, or imply regulator adoption. Any external distribution requires separate owner, legal, security, provenance, and release approval.
+
+The intended result is independent verification of the cryptographic trust chain from a locally acquired bundle and independently pinned root. '100% offline' applies to the verification path only when the regulator has already provisioned the root, bundle, receipt, and timestamp evidence locally and supplies trusted local time and durable anti-rollback state. Acquisition, refresh, timestamp provenance, root rotation, and audit retention remain separately governed processes.
