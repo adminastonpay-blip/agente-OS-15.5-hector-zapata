@@ -110,7 +110,13 @@ async function fixture(
 
 test("returns VALID only for a digest-bound OTS anchor in the active chain at policy depth", async () => {
   const { input } = await fixture();
-  let aupcVerificationInput: Parameters<NonNullable<typeof input.verifyAupcReceipt>>[0] | null = null;
+  let aupcVerificationInput: {
+    receipt: unknown;
+    receiptDigestSha256: string;
+    timestampUpperBound: string;
+    anchorBlockHeight: number;
+    anchorBlockHash: string;
+  } | null = null;
   input.verifyAupcReceipt = async (value) => {
     aupcVerificationInput = value;
     return "VALID";
