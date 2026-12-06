@@ -32,6 +32,10 @@ export interface Env {
   OTS_VERIFIER?: Fetcher;
   /** Private service binding that resolves authoritative operation/evidence records for AUPC. */
   AUPC_PROOF_SOURCE?: Fetcher;
+  /** Independent read-only public-key registry resolver used by the AUPC verifier. */
+  AUPC_TRUST_REGISTRY?: Fetcher;
+  /** Independent cryptographic timestamp/transparency proof verifier for AUPC receipts. */
+  AUPC_TIMESTAMP_VERIFIER?: Fetcher;
   ETL_QUEUE?: Queue;
   MISSIONS?: Queue;
   HYPERDRIVE?: Hyperdrive;
