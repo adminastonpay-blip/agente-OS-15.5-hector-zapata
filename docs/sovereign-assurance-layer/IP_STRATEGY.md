@@ -411,4 +411,35 @@ This is a public-data cross-check, not independent full-node validation. It reli
 
 A separate Bitcoin Core regtest integration test exercises the actual loopback JSON-RPC reader and adapter contract against a locally started Bitcoin Core process. It mines a disposable regtest chain, verifies an injected test OTS-engine attestation against an active block, rejects a mutated proof at the engine boundary, invalidates the anchor block, mines a replacement branch, and rejects the stale branch's Merkle root. The OTS engine in this test is deliberately a deterministic test double; this validates RPC integration, active-chain lookup, reorganization handling and fail-closed adapter behavior, not OTS cryptography or mainnet.
 
-**Evidence status:** implementation and workflow are proposed in the current Hito 6 verification PR. Until the corresponding workflow completes and its JSON evidence is reviewed, no block hash, confirmation count, or pass result is claimed here. Even after the public-header and regtest checks pass, independent mainnet consensus verification using a trusted Bitcoin Core node remains a separately documented Hito 7 requirement.
+**Evidence status — verified in OTS workflow #19 (2026-12-06):** PR #150 was merged to `main` (merge commit `b522e917a2ce7474bb7a73b74c8d751e29c3b8ec`). Workflow run [47619555353](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/47619555353) completed successfully on test head `93b16cedd143a58aa0ec8b03429305d061760893`. All workflow stages passed: pinned source builds, dependency/SBOM audit, four offline vector inspections, public header cross-check, checksum-verified Bitcoin Core 27.0 installation, locked Node test dependency installation, regtest adapter contract, and evidence upload. The dependency audit reported no known vulnerabilities.
+
+#### Recorded public-header evidence
+
+Both Blockstream Esplora and mempool.space returned the same 80-byte header and block hash for each vector, and both reported proof-of-work valid and `in_best_chain=true` at observed tip height 978981.
+
+| Vector | Height | Block hash | Merkle root | Confirmations at capture |
+|---|---:|---|---|---:|
+| `hello-world.txt.ots` | 358391 | `000000000000000003e892881a8cdcdc117c06d444057c98b6f04a9ee75a2319` | `8a1b66ecb7cbd07d8139a7e7d7f2c41aab1f5009b8364aaf61d03ad245e47e00` | 620591 |
+| `empty.ots` | 129405 | `0000000000000b4ad5e27dd5024232e2de475cbafd484744bf92228e7a7c7941` | `db29fdc2c27a1531ae08a9dff2d9e4dfedd9c902d16de542d8666a27367e5b71` | 849577 |
+
+Capture timestamp: `2026-12-06T06:46:57.845443Z`. Each vector's altered-operation derivative produced a different Merkle root and was rejected by comparison. Confirmation counts are observations at that capture time, not permanent values.
+
+#### Recorded Bitcoin Core regtest contract evidence
+
+Bitcoin Core v27.0.0 ran on `regtest`; the initial disposable chain was mined to height 110. The anchor was at height 100.
+
+| Assertion | Recorded result | Evidence |
+|---|---|---|
+| Active-chain anchor | `VALID` | Initial anchor hash `5a01fe5d17a2785ebefb59c5a09a56030464b49afdf2d07dfba5ce0ac1df5877`; Merkle root `241c4d5c9a79b539f304063a792a4c58d74da41c1131f0dcb9166a1dfc5d952c`; 11 confirmations observed by the adapter |
+| Altered proof | `INVALID` | Assertion passed; adapter reason `proof_digest_mismatch` |
+| Stale anchor after reorganization | `INVALID` | Replacement block hash `2eb0c29d7f084242365465867577ec24d37bca36d22b0541c2b30526915f52a5`; reason `ots_merkle_root_mismatch`; replacement Merkle root was asserted different from the original |
+
+The run's `regtest-evidence.json` reported both mining addresses valid, `active_chain_contract=VALID`, `altered_proof_contract=INVALID`, `stale_branch_contract=INVALID`, and `stale_branch_reason=ots_merkle_root_mismatch`. The complete JSON is retained in the workflow artifact `ots-source-build-evidence` (artifact ID `15975246326`, SHA-256 `2888619f84e482228343c136c131d3ae00f126d9371da95f1e8826e793ae2d28`).
+
+**Debug-log handling:** the successful run did not export a `debug.log`. The test harness reads and appends the last 160 lines only when `generatetoaddress` fails; on success it stops Bitcoin Core and removes the temporary regtest data directory. Therefore the structured regtest JSON and successful RPC/assertion logs are the retained evidence; no claim is made that a standalone debug.log was archived.
+
+#### Acceptance and remaining limits
+
+The three Hito 6 regtest acceptance assertions and both public-header cross-checks passed in workflow #19. This closes the previously failing test criteria for the defined adapter/RPC contract, subject to review/merge of this evidence update. The regtest uses a deterministic test OTS engine: it is not actual OpenTimestamps cryptographic proof verification. The header cross-check replays OTS commitment operations and checks headers/PoW using two public explorer data sources; it is not independent full-node consensus validation. The offline `ots info` corpus inspection is parsing/structure evidence, not `ots verify`.
+
+Hito 7 remains responsible for independent verification with a trusted, synchronized Bitcoin Core mainnet node (full or supported pruned configuration), including consensus validation, active-chain/chainwork/checkpoint checks and actual `ots verify`. The upstream OTS engine remains a separately pinned dependency boundary and is not yet integrated into the TypeScript adapter. No production deployment or infrastructure change is implied by these test results.
