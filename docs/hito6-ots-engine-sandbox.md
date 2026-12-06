@@ -1,7 +1,7 @@
 # Hito 6 — Fase 2: aislamiento del verificador OpenTimestamps
 
 **Estado:** diseño propuesto; no implementado ni ejecutado.  
-**Fuente candidata:** opentimestamps-client-v0.7.2, commit 6d711ab86e00dbb4c5160c2c2b703c551b438856.  
+**Fuente candidata:** opentimestamps-client 0.8.0, commit f3a9e92e4dcb89ed93396d71ec808b3290a438c4.  
 **Licencia upstream:** LGPL-3.0-or-later. Revisión legal pendiente antes de redistribución, modificación o combinación.
 
 ## 1. Objetivo y límite de confianza
@@ -59,11 +59,13 @@ La prueba no consiste solo en configurar un flag offline. Debe capturarse el com
 
 ## 6. Construcción desde fuente, hashes y SBOM
 
+El par fuente candidato fijado es opentimestamps-client 0.8.0 (commit f3a9e92e4dcb89ed93396d71ec808b3290a438c4) y opentimestamps 0.5.0 (commit 8c3dc6fbdf6fcba054e78643e9df5eccd8c9fce4). La metadata oficial del cliente exige opentimestamps >=0.5.0,<0.6.0, y la librería 0.5.0 incorpora correcciones de seguridad en redirects de calendarios, whitelist, parsing de operaciones y límites de enteros/alturas. Ambos son LGPL-3.0-or-later y requieren Python >=3.11. PyPI no muestra provenance de build para estos artefactos: construir desde estos commits, no confiar en wheels descargados.
+
 No se acepta un wheel de PyPI como única raíz de confianza. Procedimiento propuesto:
 
 1. Clonar upstream y checkout detached del commit completo indicado arriba.
 2. Verificar la firma del tag/commit con una clave de mantenedor obtenida por canal independiente; no confiar únicamente en el indicador visual de GitHub.
-3. Resolver el paquete python-opentimestamps dentro del rango declarado por ese commit (>=0.4.0,<0.5.0), identificar su commit upstream exacto y verificar su licencia/procedencia.
+3. Resolver el paquete python-opentimestamps dentro del rango declarado por ese commit (>=0.5.0,<0.6.0), identificar su commit upstream exacto y verificar su licencia/procedencia.
 4. Fijar Python, SO/base image, compilador, setuptools/wheel/build backend y todas las dependencias transitivas con hashes.
 5. Construir desde source en dos entornos limpios e independientes; comparar artefactos para detectar falta de reproducibilidad.
 6. Calcular SHA-256 de checkout/source archive, wheel(s), dependencias, imagen OCI, fixtures originales y artefactos finales. Guardar también Git commit y blob IDs.
@@ -87,6 +89,6 @@ No se acepta un wheel de PyPI como única raíz de confianza. Procedimiento prop
 
 ## 8. Estado real y limitaciones
 
-La documentación upstream y los cuatro fixtures fueron inspeccionados mediante el conector GitHub, pero el entorno de ejecución de esta sesión no pudo resolver github.com para realizar un git clone real. Por tanto, **no se ha clonado el repositorio en el sandbox, no se ha compilado el paquete, no se han calculado hashes SHA-256 de artefactos, no se ha generado SBOM y no se han ejecutado los vectores con Bitcoin Core**. Los blob IDs SHA-1 registrados en IP_STRATEGY.md identifican objetos Git, pero no sustituyen los hashes SHA-256 del contenido crudo.
+La documentación upstream y los cuatro fixtures fueron inspeccionados mediante GitHub. El entorno de ejecución interactivo de esta sesión no pudo resolver github.com; la alternativa es ejecutar la reconstrucción reproducible en un runner efímero de GitHub Actions, desde los commits fijados. Por tanto, **no se ha clonado el repositorio en el sandbox, no se ha compilado el paquete, no se han calculado hashes SHA-256 de artefactos, no se ha generado SBOM y no se han ejecutado los vectores con Bitcoin Core**. Los blob IDs SHA-1 registrados en IP_STRATEGY.md identifican objetos Git, pero no sustituyen los hashes SHA-256 del contenido crudo.
 
 Este documento es un diseño y plan verificable, no evidencia de implementación. Hito 6 Fase 2 permanece ABIERTO hasta que todos los gates anteriores tengan artefactos de prueba reproducibles.
