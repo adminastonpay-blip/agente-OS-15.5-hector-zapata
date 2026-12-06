@@ -95,6 +95,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          export PATH="$PWD/.venv-runtime/bin:$PATH"
           sudo apt-get update
           sudo apt-get install -y strace
           mkdir -p vector-results
@@ -111,6 +112,7 @@ jobs:
           done
 
       - name: Upload build evidence (not a production artifact)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ots-source-build-evidence
