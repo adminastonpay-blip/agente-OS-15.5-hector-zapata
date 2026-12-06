@@ -210,6 +210,12 @@ function validAntiRollbackState(value: OtsBitcoinAntiRollbackState): boolean {
     HEX_32.test(value.checkpointHash) && HEX_32.test(value.checkpointChainwork);
 }
 
+function compareChainwork(left: string, right: string): number {
+  const a = BigInt("0x" + left);
+  const b = BigInt("0x" + right);
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /**
  * Verify an OTS proof against a caller-owned offline OTS engine and local
  * Bitcoin Core reader. A valid result requires both a verified OTS proof and
@@ -316,7 +322,8 @@ export async function verifyOtsBitcoinAnchor(
         return indeterminate("checkpoint_rollback_detected", evidence);
       }
       const priorHeader = await input.bitcoin.getBlockHeader(input.antiRollbackState.checkpointHash);
-      if (priorHeader.chainwork !== input.antiRollbackState.checkpointChainwork) {
+      if (priorHeader.chainwork !== input.antiRollbackState.checkpointChainwork ||
+          compareChainwork(input.trustedCheckpoint.chainwork, input.antiRollbackState.checkpointChainwork) <= 0) {
         return indeterminate("checkpoint_rollback_detected", evidence);
       }
     } catch {
