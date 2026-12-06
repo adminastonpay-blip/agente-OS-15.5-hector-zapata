@@ -131,7 +131,18 @@ function validEvent(value: unknown): value is RegistryEvent {
 
 function commandForDigest(event: RegistryEvent): Record<string, unknown> {
   const { event_hash: _eventHash, approval, ...command } = event;
-  return { ...command, approval: { ...approval, command_digest: undefined } };
+  const { command_digest: _commandDigest, ...approvedFields } = approval;
+  return { ...command, approval: approvedFields };
+}
+
+function validateTransition(history: RegistryEvent[], next: RegistryEvent): boolean {
+  const keyEvents = history.filter((event) => event.key_id === next.key_id);
+  if (next.event_type === "KEY_REGISTERED") return keyEvents.length === 0;
+  if (!keyEvents.some((event) => event.event_type === "KEY_REGISTERED")) return false;
+  if (next.event_type === "KEY_ACTIVATED") return !keyEvents.some((event) => ["KEY_ACTIVATED", "KEY_RETIRED", "KEY_REVOKED"].includes(event.event_type));
+  if (next.event_type === "KEY_RETIRED") return keyEvents.some((event) => event.event_type === "KEY_ACTIVATED") && !keyEvents.some((event) => ["KEY_RETIRED", "KEY_REVOKED"].includes(event.event_type));
+  if (next.event_type === "KEY_REVOKED") return keyEvents.some((event) => event.event_type === "KEY_ACTIVATED") && !keyEvents.some((event) => event.event_type === "KEY_REVOKED");
+  return !keyEvents.some((event) => event.event_type === "KEY_COMPROMISE_DECLARED");
 }
 
 function project(events: RegistryEvent[], keyId: string): ProjectedKey | null {
@@ -214,21 +225,25 @@ export class SovereignKeyRegistry {
       END`);
   }
 
-  private readHistory(): RegistryEvent[] {
+  private async readHistory(): Promise<RegistryEvent[]> {
     const rows = this.sql.exec(
       "SELECT version, event_json, event_hash, previous_event_hash, recorded_at FROM aupc_registry_events ORDER BY version ASC"
     ).toArray() as unknown as StoredEvent[];
-    return rows.map((row, index) => {
+    const events: RegistryEvent[] = [];
+    for (let index = 0; index < rows.length; index++) {
+      const row = rows[index];
       const event = JSON.parse(row.event_json) as RegistryEvent;
+      const { event_hash: storedHash, ...unsignedEvent } = event;
       if (row.version !== index + 1 || event.version !== row.version ||
-          event.event_hash !== row.event_hash ||
-          (index === 0 ? row.previous_event_hash !== null :
-            row.previous_event_hash !== rows[index - 1].event_hash) ||
-          event.previous_event_hash !== row.previous_event_hash) {
+          storedHash !== row.event_hash ||
+          (index === 0 ? row.previous_event_hash !== null : row.previous_event_hash !== rows[index - 1].event_hash) ||
+          event.previous_event_hash !== row.previous_event_hash ||
+          await sha256(canonical(unsignedEvent)) !== row.event_hash) {
         throw new Error("registry_event_chain_invalid");
       }
-      return event;
-    });
+      events.push(event);
+    }
+    return events;
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -240,7 +255,7 @@ export class SovereignKeyRegistry {
         return Response.json({ ok: false, error: "invalid_registry_event" }, { status: 400 });
       }
       try {
-        const history = this.readHistory();
+        const history = await this.readHistory();
         const latest = history[history.length - 1];
         const expectedVersion = history.length + 1;
         if (body.version !== expectedVersion ||
@@ -254,12 +269,8 @@ export class SovereignKeyRegistry {
         if (await sha256(canonical(commandForDigest(body))) !== body.approval.command_digest) {
           return Response.json({ ok: false, error: "approved_command_digest_mismatch" }, { status: 403 });
         }
-        const keyHistory = history.filter((event) => event.key_id === body.key_id);
-        if (body.event_type === "KEY_REGISTERED" && keyHistory.length) {
-          return Response.json({ ok: false, error: "registry_key_already_registered" }, { status: 409 });
-        }
-        if (body.event_type !== "KEY_REGISTERED" && !keyHistory.length) {
-          return Response.json({ ok: false, error: "registry_key_unknown" }, { status: 409 });
+        if (!validateTransition(history, body)) {
+          return Response.json({ ok: false, error: "registry_key_transition_invalid" }, { status: 409 });
         }
         const eventHash = await sha256(canonical(body));
         const persisted = { ...body, event_hash: eventHash };
@@ -272,7 +283,7 @@ export class SovereignKeyRegistry {
           body.event_type, body.previous_event_hash, eventHash, body.recorded_at, canonical(persisted),
         );
         // Re-read and replay after insert; malformed transitions fail closed.
-        this.readHistory();
+        await this.readHistory();
         return Response.json({ ok: true, version: body.version, event_hash: eventHash }, { status: 201 });
       } catch {
         return Response.json({ ok: false, error: "registry_storage_or_history_unavailable" }, { status: 503 });
