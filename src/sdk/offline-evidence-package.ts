@@ -1,0 +1,225 @@
+import {
+  canonicalizeJson,
+  sha256Hex,
+  type AttestationEnvelope,
+} from "../core/attestation";
+import type { AupcTrustBundle } from "../core/aupc-trust-bundle";
+import {
+  verifyAupcEvidencePackageWithTrustBundle,
+  type IndependentTrustBundleOptions,
+  type IndependentBundleEvidenceResult,
+} from "./independent-regulator";
+
+export interface OfflineEvidenceManifest {
+  schema: "aston.aupc.offline-evidence-manifest";
+  schema_version: "1.0.0";
+  created_at: string;
+  trust_bundle_sha256: string;
+  receipt_sha256: string;
+  timestamp_proof_sha256: string;
+}
+
+export interface OfflineEvidencePackage {
+  schema: "aston.aupc.offline-evidence-package";
+  schema_version: "1.0.0";
+  manifest: OfflineEvidenceManifest;
+  trust_bundle: AupcTrustBundle;
+  evidence_package: {
+    schema_version: "1.0.0";
+    receipt: AttestationEnvelope;
+    timestamp_proof: unknown;
+  };
+}
+
+export interface OfflineAntiRollbackState {
+  registry_id: string;
+  issuer_id: string;
+  registry_version: number;
+  bundle_digest: string;
+  previous_bundle_digest: string | null;
+  root_key_id: string;
+}
+
+export interface OfflineEvidenceVerificationOptions extends Omit<
+  IndependentTrustBundleOptions,
+  "minimumRegistryVersion" | "expectedPreviousBundleDigest"
+> {
+  antiRollbackState?: OfflineAntiRollbackState;
+  expectedTenantId?: string;
+}
+
+export type OfflineEvidenceVerification =
+  | {
+      verification: "INVALID" | "INDETERMINATE";
+      stage: "package" | "anti_rollback" | "trust_bundle" | "receipt";
+      reason: string;
+      detail?: IndependentBundleEvidenceResult;
+    }
+  | {
+      verification: "VALID";
+      stage: "receipt";
+      idempotent: boolean;
+      detail: Extract<IndependentBundleEvidenceResult, { stage: "receipt" }>;
+      nextState: OfflineAntiRollbackState;
+    };
+
+const DIGEST = /^[a-f0-9]{64}$/;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+async function digestJson(value: unknown): Promise<string> {
+  return sha256Hex(canonicalizeJson(value));
+}
+
+/** Build a deterministic, self-describing folder payload for USB/offline transfer. */
+export async function createOfflineEvidencePackage(input: {
+  trustBundle: AupcTrustBundle;
+  receipt: AttestationEnvelope;
+  timestampProof: unknown;
+  createdAt?: string;
+}): Promise<OfflineEvidencePackage> {
+  const createdAt = input.createdAt ?? new Date().toISOString();
+  if (!Number.isFinite(Date.parse(createdAt))) throw new TypeError("offline_package_created_at_invalid");
+  const evidencePackage = {
+    schema_version: "1.0.0" as const,
+    receipt: input.receipt,
+    timestamp_proof: input.timestampProof,
+  };
+  return {
+    schema: "aston.aupc.offline-evidence-package",
+    schema_version: "1.0.0",
+    manifest: {
+      schema: "aston.aupc.offline-evidence-manifest",
+      schema_version: "1.0.0",
+      created_at: new Date(createdAt).toISOString(),
+      trust_bundle_sha256: await digestJson(input.trustBundle),
+      receipt_sha256: await digestJson(input.receipt),
+      timestamp_proof_sha256: await digestJson(input.timestampProof),
+    },
+    trust_bundle: input.trustBundle,
+    evidence_package: evidencePackage,
+  };
+}
+
+/**
+ * Verify a complete offline package. Trust roots and timestamp validation are
+ * injected by the regulator; no network, filesystem, credentials, or ASTON
+ * service is accessed here. The caller must persist nextState atomically.
+ */
+export async function verifyOfflineEvidencePackage(
+  input: unknown,
+  options: OfflineEvidenceVerificationOptions,
+): Promise<OfflineEvidenceVerification> {
+  if (!isRecord(input) || input.schema !== "aston.aupc.offline-evidence-package" ||
+      input.schema_version !== "1.0.0" || !isRecord(input.manifest) ||
+      !isRecord(input.trust_bundle) || !isRecord(input.evidence_package)) {
+    return { verification: "INVALID", stage: "package", reason: "offline_package_malformed" };
+  }
+
+  const manifest = input.manifest;
+  if (manifest.schema !== "aston.aupc.offline-evidence-manifest" ||
+      manifest.schema_version !== "1.0.0" ||
+      typeof manifest.created_at !== "string" || !Number.isFinite(Date.parse(manifest.created_at)) ||
+      typeof manifest.trust_bundle_sha256 !== "string" || !DIGEST.test(manifest.trust_bundle_sha256) ||
+      typeof manifest.receipt_sha256 !== "string" || !DIGEST.test(manifest.receipt_sha256) ||
+      typeof manifest.timestamp_proof_sha256 !== "string" || !DIGEST.test(manifest.timestamp_proof_sha256)) {
+    return { verification: "INVALID", stage: "package", reason: "offline_manifest_malformed" };
+  }
+
+  const evidence = input.evidence_package;
+  if (evidence.schema_version !== "1.0.0" || !isRecord(evidence.receipt) ||
+      !("timestamp_proof" in evidence)) {
+    return { verification: "INVALID", stage: "package", reason: "offline_evidence_malformed" };
+  }
+
+  const [bundleDigest, receiptDigest, timestampDigest] = await Promise.all([
+    digestJson(input.trust_bundle),
+    digestJson(evidence.receipt),
+    digestJson(evidence.timestamp_proof),
+  ]);
+  if (bundleDigest !== manifest.trust_bundle_sha256 ||
+      receiptDigest !== manifest.receipt_sha256 ||
+      timestampDigest !== manifest.timestamp_proof_sha256) {
+    return { verification: "INVALID", stage: "package", reason: "offline_manifest_digest_mismatch" };
+  }
+
+  const bundle = input.trust_bundle as unknown as AupcTrustBundle;
+  const payload = bundle.payload;
+  const state = options.antiRollbackState;
+  if (!isRecord(payload) || !Number.isSafeInteger(payload.registry_version) ||
+      typeof payload.registry_id !== "string" || typeof payload.issuer_id !== "string" ||
+      !isRecord(bundle.root_signature) || typeof bundle.root_signature.key_id !== "string") {
+    return { verification: "INVALID", stage: "package", reason: "offline_bundle_header_invalid" };
+  }
+
+  let minimumRegistryVersion = 1;
+  let expectedPreviousBundleDigest: string | null = null;
+  let idempotent = false;
+
+  if (state) {
+    if (state.registry_id !== options.expectedRegistryId || state.issuer_id !== options.expectedIssuerId ||
+        !Number.isSafeInteger(state.registry_version) || state.registry_version < 1 ||
+        !DIGEST.test(state.bundle_digest) ||
+        !(state.previous_bundle_digest === null || DIGEST.test(state.previous_bundle_digest)) ||
+        !state.root_key_id) {
+      return { verification: "INDETERMINATE", stage: "anti_rollback", reason: "anti_rollback_state_invalid" };
+    }
+    if (payload.registry_id !== state.registry_id || payload.issuer_id !== state.issuer_id) {
+      return { verification: "INVALID", stage: "anti_rollback", reason: "anti_rollback_scope_mismatch" };
+    }
+    if (payload.registry_version < state.registry_version) {
+      return { verification: "INDETERMINATE", stage: "anti_rollback", reason: "bundle_rollback_detected" };
+    }
+    if (payload.registry_version === state.registry_version) {
+      if (bundleDigest !== state.bundle_digest || bundle.root_signature.key_id !== state.root_key_id) {
+        return { verification: "INDETERMINATE", stage: "anti_rollback", reason: "same_version_equivocation" };
+      }
+      idempotent = true;
+      minimumRegistryVersion = state.registry_version;
+      expectedPreviousBundleDigest = state.previous_bundle_digest;
+    } else {
+      minimumRegistryVersion = state.registry_version + 1;
+      expectedPreviousBundleDigest = state.bundle_digest;
+    }
+  }
+
+  const detail = await verifyAupcEvidencePackageWithTrustBundle(
+    evidence,
+    bundle,
+    {
+      expectedRegistryId: options.expectedRegistryId,
+      expectedIssuerId: options.expectedIssuerId,
+      minimumRegistryVersion,
+      expectedPreviousBundleDigest,
+      ...(options.now !== undefined ? { now: options.now } : {}),
+      verifyRootSignature: options.verifyRootSignature,
+      verifyTimestampProof: options.verifyTimestampProof,
+    },
+    options.expectedTenantId ? { expectedTenantId: options.expectedTenantId } : {},
+  );
+
+  if (detail.verification !== "VALID" || detail.stage !== "receipt") {
+    return {
+      verification: detail.verification,
+      stage: detail.stage,
+      reason: detail.stage === "trust_bundle" ? detail.reason :
+        detail.stage === "receipt" ? detail.receipt.reason : "offline_verification_failed",
+      detail,
+    };
+  }
+
+  return {
+    verification: "VALID",
+    stage: "receipt",
+    idempotent,
+    detail,
+    nextState: idempotent && state ? state : {
+      registry_id: options.expectedRegistryId,
+      issuer_id: options.expectedIssuerId,
+      registry_version: payload.registry_version as number,
+      bundle_digest: bundleDigest,
+      previous_bundle_digest: payload.previous_bundle_digest as string | null,
+      root_key_id: bundle.root_signature.key_id,
+    },
+  };
+}
