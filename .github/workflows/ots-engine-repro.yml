@@ -111,6 +111,24 @@ jobs:
             fi
           done
 
+
+      - name: Cross-check completed OTS vectors against public Bitcoin headers
+        run: |
+          set -euo pipefail
+          python scripts/verify-ots-public-headers.py \
+            --results-dir vector-results \
+            --client-dir upstream-client \
+            --output mainnet-header-evidence/ots-mainnet-header-evidence.json
+
+      - name: Run Bitcoin Core regtest adapter contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y bitcoind
+          node --experimental-loader ./tests/ts-loader.mjs scripts/ots-regtest-contract.mts \
+            | tee regtest-evidence.json
+
       - name: Upload build evidence (not a production artifact)
         if: always()
         uses: actions/upload-artifact@v4
@@ -124,5 +142,7 @@ jobs:
             runtime-freeze.txt
             sbom.cdx.json
             vector-results/
+            mainnet-header-evidence/
+            regtest-evidence.json
           if-no-files-found: error
           retention-days: 30
