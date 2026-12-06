@@ -184,6 +184,22 @@ test("rejects a forged detached manifest signature", async () => {
   assert.equal(result.reason, "offline_manifest_signature_invalid");
 });
 
+
+test("accepts the exact already-accepted bundle idempotently", async () => {
+  const { packageData, options } = await fixture();
+  const first = await verifyOfflineEvidencePackage(packageData, options);
+  assert.equal(first.verification, "VALID");
+  if (first.verification !== "VALID") return;
+  const second = await verifyOfflineEvidencePackage(packageData, {
+    ...options,
+    antiRollbackState: first.nextState,
+  });
+  assert.equal(second.verification, "VALID");
+  if (second.verification !== "VALID") return;
+  assert.equal(second.idempotent, true);
+  assert.deepEqual(second.nextState, first.nextState);
+});
+
 test("rejects registry rollback and same-version equivocation", async () => {
   const { packageData, options } = await fixture();
   const olderState: OfflineAntiRollbackState = {
