@@ -112,8 +112,13 @@ test("returns VALID only for a digest-bound OTS anchor in the active chain at po
   assert.equal(result.nextState.checkpointHeight, checkpoint.height);
 });
 
-test("returns INVALID when the OTS engine detects a changed receipt digest", async () => {
-  const { input } = await fixture({ status: "INVALID", reason: "digest_mismatch" });
+test("returns INVALID when the supplied receipt digest differs from the OTS commitment", async () => {
+  const { input } = await fixture();
+  input.receiptDigestSha256 = hex("9");
+  input.otsProofEngine = async ({ expectedDigest }) =>
+    expectedDigest.every((byte, index) => byte === digestBytes[index])
+      ? { status: "ANCHORED", attestations: [{ blockHeight: 110, merkleRoot: anchorMerkleRoot }] }
+      : { status: "INVALID", reason: "digest_mismatch" };
   const result = await verifyOtsBitcoinAnchor(input);
   assert.equal(result.verification, "INVALID");
   assert.equal(result.reason, "proof_digest_mismatch");
@@ -145,6 +150,19 @@ test("returns INDETERMINATE when the local node is on the wrong network", async 
   assert.equal(result.reason, "bitcoin_network_mismatch");
 });
 
+test("accepts an exact previously accepted checkpoint without treating it as rollback", async () => {
+  const { input } = await fixture(undefined, bitcoin(), {
+    antiRollbackState: {
+      network: "main",
+      checkpointHeight: 100,
+      checkpointHash: checkpoint.blockHash,
+      checkpointChainwork: checkpoint.chainwork,
+    },
+  });
+  const result = await verifyOtsBitcoinAnchor(input);
+  assert.equal(result.verification, "VALID");
+});
+
 test("returns INDETERMINATE when a previously accepted checkpoint is no longer active", async () => {
   const { input } = await fixture(
     undefined,
@@ -172,8 +190,15 @@ test("returns INDETERMINATE while Bitcoin Core is still synchronizing", async ()
   assert.equal(result.reason, "bitcoin_node_unsynchronized");
 });
 
-test("returns INDETERMINATE when the anchor block is no longer on the active chain", async () => {
-  const { input } = await fixture(undefined, bitcoin({ anchorHash: hex("5") }));
+test("returns INDETERMINATE when Bitcoin Core returns an inconsistent active-chain header", async () => {
+  const inconsistentNode: BitcoinCoreReader = {
+    ...bitcoin(),
+    getBlockHash: async (height) => height === 110 ? hex("5") : bitcoin().getBlockHash(height),
+    getBlockHeader: async (hash) => hash === hex("5")
+      ? { hash: hex("4"), height: 110, merkleroot: anchorMerkleRoot, chainwork: hex("c") }
+      : bitcoin().getBlockHeader(hash),
+  };
+  const { input } = await fixture(undefined, inconsistentNode);
   const result = await verifyOtsBitcoinAnchor(input);
   assert.equal(result.verification, "INDETERMINATE");
   assert.equal(result.reason, "bitcoin_anchor_not_active");
