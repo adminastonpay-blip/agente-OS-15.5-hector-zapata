@@ -134,7 +134,7 @@ export type OtsBitcoinVerificationResult =
   | {
       verification: "INDETERMINATE";
       reason: "proof_pending" | "ots_verifier_unavailable" | "bitcoin_node_unavailable" |
-        "bitcoin_node_unsynchronized" | "bitcoin_network_mismatch" | "checkpoint_unavailable" |
+        "bitcoin_node_unsynchronized" | "bitcoin_network_mismatch" | "policy_invalid" | "checkpoint_unavailable" |
         "checkpoint_mismatch" | "anti_rollback_state_invalid" | "checkpoint_rollback_detected" |
         "bitcoin_anchor_not_active" | "bitcoin_confirmations_insufficient";
       evidence?: Partial<OtsBitcoinVerificationEvidence>;
@@ -231,9 +231,8 @@ export async function verifyOtsBitcoinAnchor(
   if (typeof input.receiptDigestSha256 !== "string" || !HEX_32.test(input.receiptDigestSha256)) {
     return invalid("receipt_digest_invalid");
   }
-  if (!validCheckpoint(input.trustedCheckpoint) || !validPolicy(input.policy)) {
-    return indeterminate("checkpoint_unavailable");
-  }
+  if (!validCheckpoint(input.trustedCheckpoint)) return indeterminate("checkpoint_unavailable");
+  if (!validPolicy(input.policy)) return indeterminate("policy_invalid");
   if (input.policy.network !== input.trustedCheckpoint.network ||
       input.policy.genesisHash !== input.trustedCheckpoint.genesisHash) {
     return indeterminate("checkpoint_mismatch");
