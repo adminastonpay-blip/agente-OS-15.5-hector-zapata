@@ -128,6 +128,7 @@ export interface OtsBitcoinVerificationEvidence {
   anchor_block_height: number | null;
   anchor_block_time_unix: number | null;
   timestamp_semantics: "upper_bound" | null;
+  aupc_signature_verified: boolean | null;
   anchor_block_hash: string | null;
   active_tip_height: number | null;
   active_tip_hash: string | null;
@@ -203,6 +204,7 @@ function evidenceBase(input: OtsBitcoinVerificationInput, proofDigest: string): 
     anchor_block_height: null,
     anchor_block_time_unix: null,
     timestamp_semantics: null,
+    aupc_signature_verified: null,
     anchor_block_hash: null,
     active_tip_height: null,
     active_tip_hash: null,
@@ -440,12 +442,16 @@ export async function verifyOtsBitcoinAnchor(
       } catch {
         return indeterminate("aupc_signature_unavailable", anchorEvidence);
       }
-      if (aupcStatus === "INVALID") return invalid("aupc_signature_invalid", anchorEvidence);
-      if (aupcStatus !== "VALID") return indeterminate("aupc_signature_indeterminate", anchorEvidence);
+      if (aupcStatus === "INVALID") {
+        return invalid("aupc_signature_invalid", { ...anchorEvidence, aupc_signature_verified: false });
+      }
+      if (aupcStatus !== "VALID") {
+        return indeterminate("aupc_signature_indeterminate", { ...anchorEvidence, aupc_signature_verified: null });
+      }
       return {
         verification: "VALID",
         reason: "ots_anchor_confirmed",
-        evidence: anchorEvidence,
+        evidence: { ...anchorEvidence, aupc_signature_verified: true },
         nextState: {
           network: input.trustedCheckpoint.network,
           checkpointHeight: input.trustedCheckpoint.height,
