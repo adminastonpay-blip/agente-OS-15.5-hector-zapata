@@ -80,7 +80,7 @@ async function digestJson(value: unknown): Promise<string> {
 }
 
 export function offlineManifestSigningMessage(manifest: OfflineEvidenceManifest): Uint8Array {
-  return new TextEncoder().encode("ASTON_AUPC_OFFLINE_PACKAGE_MANIFEST_V1\\n" + canonicalizeJson(manifest));
+  return new TextEncoder().encode("ASTON_AUPC_OFFLINE_PACKAGE_MANIFEST_V1\n" + canonicalizeJson(manifest));
 }
 
 /** Build a deterministic, self-describing folder payload for USB/offline transfer. */
