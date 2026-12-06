@@ -90,7 +90,7 @@ export async function verifyAupcTrustBundle(
   if (payload.schema !== "aston.aupc.trust-bundle" || payload.schema_version !== "1.0.0" ||
       payload.registry_id !== options.expectedRegistryId ||
       payload.issuer_id !== options.expectedIssuerId ||
-      !Number.isSafeInteger(payload.registry_version) || payload.registry_version < options.minimumRegistryVersion ||
+      !Number.isSafeInteger(payload.registry_version) || payload.registry_version < 1 ||
       !Number.isSafeInteger(payload.event_count) || payload.event_count < payload.registry_version ||
       typeof payload.issued_at !== "string" || !Number.isFinite(Date.parse(payload.issued_at)) ||
       typeof payload.not_before !== "string" || !Number.isFinite(Date.parse(payload.not_before)) ||
@@ -123,6 +123,9 @@ export async function verifyAupcTrustBundle(
 
   const now = Date.parse(options.now ?? new Date().toISOString());
   if (!Number.isFinite(now)) return { verification: "INVALID", reason: "verification_time_invalid" };
+  if (payload.registry_version < options.minimumRegistryVersion) {
+    return { verification: "INDETERMINATE", reason: "bundle_rollback_detected" };
+  }
   if (now < Date.parse(payload.not_before) || now > Date.parse(payload.expires_at)) {
     return { verification: "INDETERMINATE", reason: "bundle_outside_validity_window" };
   }
