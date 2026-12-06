@@ -297,7 +297,7 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 - The OTS engine is a separate, regulator-selected and version-pinned dependency. It must parse the binary proof, recompute and compare the embedded file-hash commitment, execute the complete OTS operation graph, validate Bitcoin attestations, and operate without calendar, explorer, DNS, or other network access. The adapter does not treat a caller-supplied `verified: true` field as proof.
 - The adapter independently reads Bitcoin Core chain status, genesis hash, active-chain block hash, block header Merkle root, and chainwork through a read-only `BitcoinCoreReader`.
 - The supplied checkpoint and confirmation policy must be provisioned/authenticated outside the evidence package. This module validates their shape and consistency; it does not authenticate checkpoint signatures or policy signatures.
-- The caller owns durable anti-rollback storage. The adapter compares the previous accepted checkpoint with the node's active chain and returns a proposed next state only after a successful verification. The caller must persist it atomically under its own approval and recovery controls.
+- The caller owns durable anti-rollback storage. The adapter compares both the previous accepted checkpoint and the previously accepted active tip (height, hash and chainwork) with the node's current active chain. It returns a proposed next state only after a successful verification. The caller must persist it atomically under its own approval and recovery controls.
 
 ### 14.2 Security invariants
 
@@ -321,7 +321,7 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 | Wrong Bitcoin network or genesis | Compare configured network and genesis against local node; `INDETERMINATE` |
 | Node still syncing, stale, warning state, or unavailable | Require headers/blocks parity, IBD false, progress threshold and no warnings; `INDETERMINATE` |
 | Chain reorganization / anchor no longer active | Resolve the attested height against the node's active chain on every verification; `INDETERMINATE` |
-| Checkpoint substitution or rollback | Independently provision checkpoint; compare hash and chainwork against the active node and previously accepted durable state; `INDETERMINATE` |
+| Checkpoint or local-node state rollback | Independently provision checkpoint; compare checkpoint hash/chainwork and previously accepted active-tip height/hash/chainwork against the current active node; `INDETERMINATE` |
 | RPC SSRF or accidental remote node | Loopback-only RPC endpoint validation, read-only method allowlist, redirect refusal |
 | Confirmation threshold weakened by evidence issuer | Require regulator-local versioned policy input; never read threshold from the receipt or proof |
 | External network dependency or calendar leakage | OTS engine must run offline; adapter has no calendar/explorer client; OS egress denial and network-capture tests remain release gates |
