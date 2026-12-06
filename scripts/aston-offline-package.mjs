@@ -76,7 +76,7 @@ async function exportPackage(args) {
     schema: pack.schema,
     manifest: pack.manifest,
     manifest_signing_message_b64url: Buffer.from(signingMessage).toString("base64url"),
-    next_step: "Sign the decoded manifest_signing_message_b64url with the offline pinned root, save detached signature JSON, then run finalize.",
+    next_step: "Sign the decoded manifest_signing_message_b64url with the separately pinned offline distribution-publisher key, save detached signature JSON, then run finalize.",
   }, null, 2) + "\n");
 }
 
