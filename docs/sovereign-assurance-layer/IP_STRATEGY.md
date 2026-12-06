@@ -641,3 +641,29 @@ A badge image is a pointer to evidence, not evidence by itself. Never describe a
 - The dedicated `npm run test:trust-manifest` has **not yet been independently executed and recorded** against the current main commit in this evidence record. Do not describe the verifier as fully validated until that targeted test and the required current-main checks complete successfully.
 - The verifier's stated boundary remains limited to the Ed25519 envelope signature and independently pinned test trust root. It does not validate CI provenance, full Trust Manifest schema, SBOM, IP digests, OTS/Bitcoin anchoring, revocation, or key lifecycle.
 
+
+
+## 19. Main-branch Worker bundle provenance — independent verification (2026-12-06)
+
+**Status: independently verified under the workflow's configured SLSA provenance spec 1.2, level 2 policy. This record does not establish complete SLSA Build L3 achievement.**
+
+- Repository visibility confirmed private by GitHub API on 2026-12-06.
+- Main commit: `0cf776dc73800de02999ec47407e967bd86d7016` (merge commit for PR #164).
+- [Supply Chain Assurance run #225](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/47634233082): success. Dependency audit/SPDX SBOM/Worker bundle, signed provenance attestation, and independent verification all completed successfully.
+- Independent verifier job: `146033725752`; verifier step reported PASS.
+- Configured policy: SLSA spec `1.2`, level `2`; expected source repository and `main` branch; pinned builder and Sigstore signer; signatures required.
+- Six subjects matched provenance digests: SPDX SBOM JSON, SBOM checksum, Worker bundle README, `index.js`, `index.js.map`, and Worker bundle checksum manifest.
+- Provenance artifact: `aston-slsa-provenance-0cf776dc73800de02999ec47407e967bd86d7016`, artifact ID `15981022898`.
+- Build evidence artifact: `aston-build-evidence-0cf776dc73800de02999ec47407e967bd86d7016`, artifact ID `15980662717`.
+- Expiry at inspection: provenance 2027-03-06; build evidence 2027-01-05. Archive both before expiry.
+- [Cloudflare CI #802](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/47634232773) on the same commit completed successfully. CI is not a production deployment.
+
+### Claim boundary
+
+The verifier log reports `PASS` and prints `SLSA Level: 3 (spec v1.0)`; however, workflow inputs explicitly requested spec 1.2 and level 2, and several BuildType controls are marked SKIP. ASTON therefore records successful independent verification under its configured SLSA 1.2 level-2 policy. **Do not claim complete SLSA Build L3 or add an L3 badge on the basis of this run alone.**
+
+This verifies signature/builder/source constraints and subject digests within the configured policy. It does not prove source correctness, absence of vulnerabilities, runtime safety, production deployment, legal compliance, or third-party certification.
+
+### Evidence preservation
+
+Retain original artifacts, SHA-256 digests, complete verifier log, workflow definition at the verified commit, verifier/action versions, and retrieval timestamps. Archive artifacts before expiry. Keep private source, signing material, tenant evidence, and internal policies out of customer-facing disclosures.
