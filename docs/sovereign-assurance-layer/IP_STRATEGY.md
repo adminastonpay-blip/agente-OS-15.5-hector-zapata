@@ -192,3 +192,80 @@ The Trust Bundle is the portable, signed snapshot of public-key material and key
 - The repository and SDK remain private and UNLICENSED. This section does not publish a public mirror, create a public package, grant Apache-2.0 rights, or imply regulator adoption. Any external distribution requires separate owner, legal, security, provenance, and release approval.
 
 The intended result is independent verification of the cryptographic trust chain from a locally acquired bundle and independently pinned root. '100% offline' applies to the verification path only when the regulator has already provisioned the root, bundle, receipt, and timestamp evidence locally and supplies trusted local time and durable anti-rollback state. Acquisition, refresh, timestamp provenance, root rotation, and audit retention remain separately governed processes.
+
+
+## 12. Independent distribution channel — threat model, controls, and acceptance gates
+
+The distribution plane is deliberately separate from the issuer, registry write authority, and trust-root authority. Mirrors are untrusted transport and availability components: compromise of a mirror must not permit an attacker to mint a trusted bundle, alter a pinned root, or roll a regulator back to an older accepted state.
+
+### Security objectives and trust boundaries
+
+- Preserve authenticity, integrity, scope, freshness, provenance, and monotonic continuity of every distributed Trust Bundle.
+- Permit acquisition over multiple mirrors or controlled offline media without making transport security a trust anchor.
+- Keep root private-key custody outside the repository, Worker, registry DO, mirrors, bundle artifacts, and ordinary CI.
+- Keep receipt-signing keys distinct from the Trust Bundle root and from any timestamp authority.
+- Make offline verification possible only from locally provisioned inputs: pinned root, bundle, receipt, timestamp proof, trusted local time, verifier, and durable anti-rollback state.
+- Treat mirror operators, CDN administrators, transport networks, removable media, and bundle download endpoints as potentially compromised.
+
+### Threats and mandatory controls
+
+| Threat | Required control | Acceptance evidence |
+|---|---|---|
+| Mirror compromise or artifact substitution | Verify canonical payload digest and Ed25519 root signature against regulator-pinned root; compare independent mirror copies; immutable versioned objects | Tampered or substituted bytes are rejected; a mirror cannot change the trust decision |
+| Replay of an old but correctly signed bundle | Persist minimum registry version, accepted complete-envelope digest, predecessor digest, and checkpoint atomically in regulator-controlled durable storage | Lower version, repeated version with different digest, or broken predecessor is rejected and audited |
+| Split-view or equivocation across mirrors | Publish a signed release manifest binding registry version, bundle digest, predecessor digest, checkpoint, and release sequence; compare copies and retain observed manifests | Two different artifacts for one release sequence raise a hard conflict; no silent last-writer-wins |
+| Transfer corruption or malicious removable media | Detached SHA-256 checksums, signed manifest, controlled media custody, malware scanning/quarantine, read-only import staging, exact digest comparison before promotion | Corrupt package is rejected; imported bytes match the signed manifest; custody record exists |
+| Root substitution or unauthorized rollover | Out-of-band root fingerprint pinning; dual-control ceremony; old-root authorization plus new-root proof-of-possession; independent confirmation channel; archived transition record | New root is accepted only through the defined transition; bundle cannot self-authorize a root |
+| Root-key compromise | Pre-approved emergency freeze/recovery procedure, out-of-band revocation notice, recovery root or quorum ceremony, incident evidence preservation | Regulator can freeze acceptance and recover without trusting the compromised distribution plane |
+| Signing-key compromise or false lifecycle state | Separate receipt-signing and bundle-root keys; append-only registry lifecycle evidence; compromise-effective boundary; independently timestamped receipts | Compromised key is rejected at/after effective boundary; historical handling follows the documented timestamp policy |
+| Timestamp proof forgery or outage | Regulator-owned offline-capable timestamp/transparency verifier; proof binds canonical complete receipt envelope; no caller-supplied verified flag | Missing/invalid proof returns INDETERMINATE; offline verification succeeds only with locally provisioned verifiable proof and trusted time |
+| Clock rollback or expiry bypass | Regulator-controlled trusted time source and rollback-resistant time policy; record observed time and uncertainty | Expired bundle cannot be accepted by changing the bundle's own timestamps or rolling back an untrusted clock |
+| Unauthorized publication or metadata leakage | Release authorization, least-privilege publisher roles, dual approval, signed provenance, secret scanning, no private keys/customer data in artifacts | Unauthorized publisher cannot create an accepted artifact; artifact scan and approval evidence retained |
+| Loss/corruption of regulator state | Atomic updates, protected backups, restore drills, checkpoint reconciliation, dual approval for recovery | Restore cannot reduce the accepted version or silently reset the digest chain |
+
+### Repository, mirror, and artifact requirements
+
+- Maintain a dedicated distribution repository or object namespace separate from the ASTON application repository and registry write service. It contains release artifacts only; it is not a source of trust roots.
+- Use at least two independently administered mirrors with distinct administrative identities and failure domains. Do not treat two URLs behind the same account, control plane, or credential as independent mirrors.
+- Store each release under a content-addressed immutable path and a human-readable monotonic release index. Deny overwrite/delete to publisher identities; corrections create a new release and explicit supersession record.
+- The signed release manifest binds artifact name, media type, byte length, SHA-256 digest, bundle schema/version, registry version, predecessor bundle digest, checkpoint, issue/expiry times, root key ID, and release sequence.
+- Keep transport TLS, repository access controls, and CDN protections as defense in depth only. Authenticity is established by the pinned root signature and continuity checks.
+- Preserve all prior signed manifests and artifacts for audit/reproducibility. Retention and legal hold are governed by the regulator/owner policy.
+- Never place private signing keys, root private keys, issuer credentials, access tokens, tenant secrets, customer evidence, or private policy data in the distribution repository.
+
+### Offline export/import envelope
+
+The portable export is a deterministic archive containing: (1) the exact Trust Bundle envelope, (2) the detached signed release manifest, (3) a SHA-256 checksum file, (4) the AUPC receipt/evidence package, (5) timestamp/transparency proof material, (6) verifier version/build provenance, and (7) a human-readable transfer metadata record. The manifest binds each included file by relative path, media type, byte length, and digest; archive metadata must be normalized where practical to make reproducible exports possible.
+
+Import procedure: quarantine media; malware-scan it; verify manifest signature against the already pinned root; verify every file length and digest; validate bundle signature/scope/freshness/version/predecessor/checkpoint; verify receipt signature and key lifecycle; validate timestamp proof locally; compare against durable anti-rollback state; then promote the package into evidence storage. Record two-person custody, source, transfer time, media identifier, scan result, operator and approver. Never update anti-rollback state until all required checks and approvals succeed. A checksum alone is not authenticity.
+
+### Root rotation ceremony
+
+A planned root transition requires: (1) freeze and record current accepted root fingerprint and latest checkpoint; (2) generate the successor key in an independently controlled offline/HSM environment; (3) verify successor public-key fingerprint through a second out-of-band channel; (4) create a transition statement binding old/new key IDs, public-key digests, scope, activation time, retirement time, sequence, and policy version; (5) sign the transition with the old root and obtain successor proof-of-possession/signature; (6) require two distinct authorized custodians and independent witness/approval evidence; (7) distribute the transition statement through independent mirrors and offline channels; (8) have each regulator validate and durably record the transition before accepting bundles signed only by the new root; and (9) archive old root public key, signatures, ceremony transcript, approvals, and recovery materials. A transition is never inferred from a key embedded in a bundle.
+
+Emergency root compromise is a separate protocol: freeze bundle acceptance, notify regulators over pre-agreed independent channels, preserve evidence, invoke the pre-authorized recovery quorum/root, reconcile the last trusted checkpoint, and explicitly document any unavoidable trust gap. Do not silently fall back to a mirror or self-signed replacement root.
+
+### Anti-rollback and checkpoint policy
+
+The regulator's durable state minimum is: registry identifier, issuer scope, root key ID/fingerprint, highest accepted registry version, complete accepted bundle digest, predecessor digest, event-log checkpoint, acceptance timestamp, verifier version, and audit-record reference. State updates are transactional and monotonic. Same version plus same digest is idempotent; same version plus a different digest is equivocation; lower version is rollback; higher version with a predecessor mismatch is a chain discontinuity. All three conflict cases fail closed and require an independently approved recovery process.
+
+A checkpoint must bind the registry event-log head and count and be covered by the root-signed bundle/release statement. Periodic externally retained checkpoints reduce the risk of full-history rewrite. A hash chain alone does not prevent a privileged operator from rewriting the entire database; independent signatures and external retention are required.
+
+### Release acceptance gates
+
+A distribution release is not production-ready until all of the following are evidenced:
+
+1. Independent mirror administration and failure-domain separation are demonstrated.
+2. Artifact immutability, signed manifest verification, content digest verification, and provenance are tested.
+3. Tampering, substitution, truncation, duplicate-version equivocation, rollback, predecessor break, stale/expired bundle, wrong scope, and malformed archive tests fail closed.
+4. Offline import succeeds with network access disabled and no ASTON credentials, endpoints, or service dependencies.
+5. Root rollover tests cover valid dual authorization, wrong old-root signature, invalid successor proof, replayed transition, emergency freeze, and recovery.
+6. Timestamp proof verification is local and cryptographic; absent, invalid, expired, or untrusted proof never yields VALID.
+7. Anti-rollback state survives restart and backup/restore without version regression.
+8. Two-person custody, approval separation, audit retention, incident runbooks, and recovery drills are reviewed.
+9. SBOM, build provenance, vulnerability scanning, artifact signing, and source-to-artifact traceability are retained.
+10. Security, legal/IP, and owner approvals are recorded before external publication or operational enablement.
+
+### Status and IP boundary
+
+This section is a design and acceptance specification only. No independent distribution repository, mirror, signing ceremony, root key, timestamp service, external checkpoint store, or regulator deployment is created or claimed by this change. No production Worker, binding, secret, Cloudflare resource, D1 database, Durable Object, Shopify theme, repository visibility, or license is changed. The design does not authorize public release of the private ASTON OS repository or proprietary issuer/control-plane components. Any public verifier or artifact release remains subject to separate owner approval, legal review, provenance review, and security release gates.
