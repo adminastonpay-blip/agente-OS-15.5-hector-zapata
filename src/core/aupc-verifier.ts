@@ -203,10 +203,22 @@ export async function verifyAupcReceipt(
     return result(receiptId, "INVALID", "key_not_valid_at_timestamp", key.status);
   }
 
-  if (key.status === "revoked") {
-    if (!key.compromise_effective_at) {
+  // Ordinary revocation and cryptographic compromise are independent
+  // lifecycle facts. A historical receipt may predate ordinary revocation,
+  // but a receipt at/after either effective boundary is not accepted.
+  if (key.status === "revoked" && key.revoked_at === null) {
+    return result(receiptId, "INDETERMINATE", "key_revocation_time_ambiguous", key.status);
+  }
+  if (key.revoked_at !== null) {
+    const revokedMs = Date.parse(key.revoked_at);
+    if (!Number.isFinite(revokedMs)) {
       return result(receiptId, "INDETERMINATE", "key_revocation_time_ambiguous", key.status);
     }
+    if (timestampMs >= revokedMs) {
+      return result(receiptId, "INVALID", "key_revoked_before_timestamp", key.status);
+    }
+  }
+  if (key.compromise_effective_at !== null) {
     const compromiseMs = Date.parse(key.compromise_effective_at);
     if (!Number.isFinite(compromiseMs)) {
       return result(receiptId, "INDETERMINATE", "key_revocation_time_ambiguous", key.status);
