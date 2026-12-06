@@ -18,7 +18,7 @@ const now = "2026-12-07T00:00:00.000Z";
 const receiptId = "receipt-offline-001";
 const tenantId = "tenant-regulator-offline";
 const b64url = (bytes: Uint8Array) =>
-  btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 
 async function fixture(overrides: Partial<AupcPublicKeyRecord> = {}) {
   const signingPair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
@@ -69,7 +69,7 @@ async function fixture(overrides: Partial<AupcPublicKeyRecord> = {}) {
   };
   const { digestAupcTrustBundlePayload } = await import("../src/core/aupc-trust-bundle.ts");
   const digest = await digestAupcTrustBundlePayload(payload);
-  const message = new TextEncoder().encode("ASTON_AUPC_TRUST_BUNDLE_V1\\n" + digest);
+  const message = new TextEncoder().encode("ASTON_AUPC_TRUST_BUNDLE_V1\n" + digest);
   const signature = b64url(new Uint8Array(await crypto.subtle.sign("Ed25519", root.privateKey, message)));
   const bundle = {
     payload,
