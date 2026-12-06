@@ -574,14 +574,13 @@ La versión 2.0 no debe declararse alineada o segura por el mero hecho de añadi
 
 ## 12. External security badges and evidence status — 2026-12-06
 
-This section records observable repository configuration and the evidence available at review time. It does not claim certification, conformance, or a badge level that has not been independently established.
+This section records the public repository state and evidence available at review time. It does not claim certification, conformance, or a badge level that has not been independently established.
 
 ### 12.1 OpenSSF Scorecard
 
 - The repository contains `.github/workflows/scorecard.yml`, which runs the OpenSSF Scorecard action and uploads a SARIF report as a workflow artifact.
-- The workflow currently sets `publish_results: false` and explicitly notes that publishing is disabled for private repositories.
-- Therefore Scorecard is **running internally**, but a public scorecard.dev result and a functioning public badge are **not currently established**.
-- Do not add or advertise the public Scorecard badge until the project is eligible for publication, the workflow is configured to publish results in a permitted repository context, and the scorecard.dev endpoint returns a real result for this exact repository.
+- After the repository visibility changed to public, the workflow was updated in this PR to set `publish_results: true` and retain the required `id-token: write` permission.
+- The public badge is included in README. It must be treated as pending until a successful post-merge run publishes a result and the scorecard.dev endpoint returns it for this exact repository.
 - A successful GitHub Actions run or uploaded SARIF artifact is not itself a published Scorecard score or an endorsement.
 
 ### 12.2 SLSA Build provenance
@@ -589,22 +588,30 @@ This section records observable repository configuration and the evidence availa
 - SLSA Build L3 is **not asserted as achieved by this record**. The reviewed workflow inventory and available artifacts did not establish a generated, authenticated SLSA provenance statement (`.intoto.jsonl`) for a named release artifact.
 - A CI pass, dependency audit, SPDX SBOM, Scorecard SARIF, or a workflow badge does not independently establish SLSA Build L3.
 - Before making an L3 claim or adding an L3 badge, retain the actual provenance statement and verify its subject digest, source repository and commit, build definition/entry point, builder identity, parameters, signature/authenticity, and the build platform's L3 isolation and ephemeral-environment guarantees against the applicable SLSA Build specification.
-- Until those checks pass for a specific artifact, use the wording **“SLSA provenance: not yet independently verified”**. Do not publish a guessed `.intoto.jsonl` URL.
+- Until those checks pass for a specific artifact, use the wording **“SLSA provenance: not yet independently verified”**. No SLSA L3 badge is published in README.
 
 ### 12.3 OpenSSF Best Practices
 
-- Best Practices is a maintainer-completed assessment, distinct from Scorecard. Registration assigns a numeric project ID; the ID must be obtained from bestpractices.dev and must never be guessed.
-- The current ASTON OS repository is private and proprietary. The Best Practices program's Passing criteria require a publicly readable source repository. Consequently, this repository cannot presently be represented as eligible for the badge while it remains private.
-- Status: **not registered; badge not earned**. Do not place a placeholder or “Passing” badge in README.
-- Reconsider registration only for a separately approved, publicly readable FLOSS project/repository that does not expose ASTON's proprietary engine, secrets, customer information, or confidential evidence. Such a public release requires a separate owner decision, IP/chain-of-title review, security review, and license approval.
+- ASTON already has an OpenSSF Best Practices assessment, project ID **16840**, linked to this source repository.
+- The public project page currently reports **in progress**, with the Basics section at 0/5. This is not Passing, Silver, or Gold.
+- README uses the official project badge endpoint, which reflects the live assessment status. The badge must not be described as a certification or guarantee.
+- The assessment questionnaire must be completed truthfully with evidence. In particular, do not claim an open-source license unless the owner has approved and actually published the applicable license.
 
 ### 12.4 README badge publication gate
 
-The following badges may be added only after their respective conditions are satisfied:
-
-- OpenSSF Scorecard: public results are enabled and the scorecard.dev endpoint for the exact repository returns a current score.
-- SLSA Build L3: a specific released artifact has independently verified L3 provenance, and the badge provider's requirements are met.
-- OpenSSF Best Practices: a public eligible project has been registered, the questionnaire has been truthfully completed, and the site reports the earned level.
+- OpenSSF Best Practices: badge reflects project 16840's live status; do not describe an earned level until the site reports it.
+- OpenSSF Scorecard: public results are enabled by this PR's workflow change; the badge remains pending until a successful run publishes a result for this repository.
+- SLSA Build L3: no badge until a specific released artifact has independently verified L3 provenance.
 
 A badge image is a pointer to evidence, not evidence by itself. Never describe a workflow being present or passing as proof of a security level. Preserve this distinction in investor, customer, and insurer materials.
 
+
+
+## 17. Repository visibility change — 2026-12-06
+
+- The repository owner changed `adminastonpay-blip/agente-OS-15.5-hector-zapata` to **public** on 2026-12-06. GitHub API verification returned `visibility: public` for repository ID `1442791014`, default branch `main`, commit `7494c478e4af0a710b14b9b42c62871f79ba7012` at the time of inspection.
+- Earlier statements in this document that describe the repository itself as private are historical records of the state observed at their stated dates. They do not describe the current visibility.
+- Public visibility exposes the committed source, documentation, and Git history. It does **not** itself grant an open-source license or transfer ownership, but it materially increases disclosure and copying risk. No license file or license grant is added by this update.
+- The repository has not yet undergone a complete human-reviewed public-release/IP/secret audit. GitHub Actions Secret Leak Scan and Dependency Vulnerability Audit both failed on the first observed public push; their job logs were unavailable from GitHub at inspection time, so the cause is unresolved. Do not assume these failures are harmless or that no secret is exposed.
+- Before treating this repository as a deliberate public release, review the full Git history, current and historical secrets, customer/private evidence, internal endpoints, policy logic, and chain of title. Rotate any credential that may have been committed, even if later deleted from the current tree.
+- This visibility change does not authorize migration, production deployment, publication of signing keys, a real Trust Manifest, or merging unrelated PRs. Preserve the existing ASTON 15.5 behavior and keep proprietary signing custody and customer data out of public history.
