@@ -247,12 +247,24 @@ export async function verifyOfflineEvidencePackage(
     options.expectedTenantId ? { expectedTenantId: options.expectedTenantId } : {},
   );
 
-  if (detail.verification !== "VALID" || detail.stage !== "receipt") {
+  // Narrow the discriminated union by stage first. Trust-bundle failures
+  // can only be INVALID/INDETERMINATE; receipt results are narrowed separately
+  // so the outer OfflineEvidenceVerification never receives VALID without
+  // the required nextState payload.
+  if (detail.stage === "trust_bundle") {
     return {
       verification: detail.verification,
-      stage: detail.stage,
-      reason: detail.stage === "trust_bundle" ? detail.reason :
-        detail.stage === "receipt" ? detail.receipt.reason : "offline_verification_failed",
+      stage: "trust_bundle",
+      reason: detail.reason,
+      detail,
+    };
+  }
+
+  if (detail.verification !== "VALID") {
+    return {
+      verification: detail.verification,
+      stage: "receipt",
+      reason: detail.receipt.reason,
       detail,
     };
   }
