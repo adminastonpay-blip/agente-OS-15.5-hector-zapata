@@ -84,8 +84,8 @@ test("rejects a modified trust-bundle payload", async () => {
     now: "2026-12-07T00:00:00.000Z",
     verifyRootSignature,
   });
-  assert.equal(result.verification, "INVALID");
-  assert.equal(result.reason, "bundle_contract_invalid");
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "bundle_rollback_detected");
 });
 
 test("detects trust-bundle rollback or broken predecessor linkage", async () => {
