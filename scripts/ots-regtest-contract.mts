@@ -107,7 +107,12 @@ try {
   if (altered.verification === "INVALID") assert.equal(altered.reason, "proof_digest_mismatch");
 
   await rpc("invalidateblock", [anchorHash]);
-  await rpc("generatetoaddress", [12, address]);
+  // Use a fresh coinbase destination so regtest does not recreate the exact
+  // previously indexed block at the same height after invalidation.
+  const replacementAddress = await rpc<string>("getnewaddress", [], walletEndpoint);
+  const replacementAddressInfo = await rpc<{ isvalid: boolean }>("validateaddress", [replacementAddress]);
+  assert.equal(replacementAddressInfo.isvalid, true, "Bitcoin Core returned an invalid replacement mining address");
+  await rpc("generatetoaddress", [12, replacementAddress]);
   const replacementHash = await reader.getBlockHash(anchorHeight);
   const replacementHeader = await reader.getBlockHeader(replacementHash);
   assert.notEqual(replacementHash, anchorHash);
@@ -118,7 +123,7 @@ try {
 
   const report = {
     network: "regtest", bitcoin_core_chain: (await reader.getBlockchainInfo()).chain,
-    rpc: "127.0.0.1:18443", mining_address_valid: decoded.isvalid, mined_initial_height: 110,
+    rpc: "127.0.0.1:18443", mining_address_valid: decoded.isvalid, replacement_mining_address_valid: replacementAddressInfo.isvalid, mined_initial_height: 110,
     checkpoint_height: checkpointHeight, anchor_height: anchorHeight,
     initial_anchor_hash: anchorHash, initial_anchor_merkle_root: anchorHeader.merkleroot,
     active_chain_contract: valid.verification, altered_proof_contract: altered.verification,
