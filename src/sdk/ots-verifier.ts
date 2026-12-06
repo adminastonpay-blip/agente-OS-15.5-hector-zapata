@@ -322,8 +322,13 @@ export async function verifyOtsBitcoinAnchor(
         return indeterminate("checkpoint_rollback_detected", evidence);
       }
       const priorHeader = await input.bitcoin.getBlockHeader(input.antiRollbackState.checkpointHash);
+      const workOrder = compareChainwork(
+        input.trustedCheckpoint.chainwork,
+        input.antiRollbackState.checkpointChainwork,
+      );
       if (priorHeader.chainwork !== input.antiRollbackState.checkpointChainwork ||
-          compareChainwork(input.trustedCheckpoint.chainwork, input.antiRollbackState.checkpointChainwork) <= 0) {
+          (input.trustedCheckpoint.height === input.antiRollbackState.checkpointHeight && workOrder !== 0) ||
+          (input.trustedCheckpoint.height > input.antiRollbackState.checkpointHeight && workOrder <= 0)) {
         return indeterminate("checkpoint_rollback_detected", evidence);
       }
     } catch {
