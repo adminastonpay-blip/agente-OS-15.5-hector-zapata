@@ -269,3 +269,17 @@ A distribution release is not production-ready until all of the following are ev
 ### Status and IP boundary
 
 This section is a design and acceptance specification only. No independent distribution repository, mirror, signing ceremony, root key, timestamp service, external checkpoint store, or regulator deployment is created or claimed by this change. No production Worker, binding, secret, Cloudflare resource, D1 database, Durable Object, Shopify theme, repository visibility, or license is changed. The design does not authorize public release of the private ASTON OS repository or proprietary issuer/control-plane components. Any public verifier or artifact release remains subject to separate owner approval, legal review, provenance review, and security release gates.
+
+
+## 13. Offline package tooling — implementation boundary and IP controls
+
+The private repository now contains an initial offline package builder/verifier implementation under `src/sdk/offline-evidence-package.ts` and `scripts/aston-offline-package.mjs`. It is source code in the private UNLICENSED repository; it is not a public SDK release or an operational regulator product.
+
+- The package manifest binds the canonical SHA-256 digests of the Trust Bundle, complete receipt envelope, and timestamp proof.
+- The detached manifest signature is checked against a separately pinned distribution-publisher public key. The Trust Bundle signature is checked against the independently pinned registry root. Neither key is bootstrapped from the package.
+- The regulator supplies local root, publisher, and timestamp-proof verification callbacks. The timestamp adapter must verify the actual proof cryptographically and bind it to the complete receipt envelope; the example adapter returns null and therefore cannot produce VALID.
+- Anti-rollback state is regulator-controlled and stores registry/issuer scope, accepted version, bundle digest, predecessor digest, and root key ID. The CLI updates it atomically only after all checks succeed; secure storage, backup, and recovery remain regulator responsibilities.
+- The CLI performs no network requests and blocks global fetch in verification mode. OS-enforced egress denial remains a separate deployment requirement; the CLI alone is not proof of an air gap.
+- The tool does not contain, generate, or store root private keys, distribution signing keys, receipt signing keys, issuer credentials, or ASTON service credentials.
+
+This implementation does not authorize external publication, mirror creation, key ceremonies, production binding changes, or a license grant. Source extraction, package publication, external deployment, and any commercialization of verifier IP remain subject to separate owner, legal, provenance, and security approval.

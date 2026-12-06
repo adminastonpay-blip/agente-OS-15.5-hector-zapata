@@ -19,14 +19,18 @@
     "test:rag-isolation": "node --experimental-loader ./tests/ts-loader.mjs --test tests/rag-isolation.test.mts tests/agent-rag-tenant-isolation.test.mts",
     "check-ai-guardrail": "node scripts/check-ai-guardrail.mjs",
     "test:attestation": "node --experimental-loader ./tests/ts-loader.mjs --test tests/attestation.test.mts",
-    "test:proof": "node --experimental-loader ./tests/ts-loader.mjs --test tests/attestation.test.mts tests/proof-issue.test.mts tests/aupc-verifier.test.mts tests/independent-regulator-sdk.test.mts tests/proof-verify-route.test.mts tests/aupc-trust-bundle.test.mts tests/independent-regulator-trust-bundle.test.mts tests/sovereign-key-registry.test.mts",
+    "test:proof": "node --experimental-loader ./tests/ts-loader.mjs --test tests/attestation.test.mts tests/proof-issue.test.mts tests/aupc-verifier.test.mts tests/independent-regulator-sdk.test.mts tests/proof-verify-route.test.mts tests/aupc-trust-bundle.test.mts tests/independent-regulator-trust-bundle.test.mts tests/sovereign-key-registry.test.mts tests/offline-evidence-package.test.mts",
     "test:proof-verify": "node --experimental-loader ./tests/ts-loader.mjs --test tests/independent-regulator-sdk.test.mts tests/proof-verify-route.test.mts",
     "test:observability": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/operation-span.test.mts tests/observability-request-span.test.mts tests/observability-health-evaluator.test.mts tests/engineering-health.test.mts tests/engineering-audit.test.mts tests/engineering-audit-anchor.test.mts",
     "test:d1-schema-reconciliation": "node scripts/test-d1-schema-reconciliation.mjs",
     "test:d1-migration-runner-rollback": "node scripts/test-d1-migration-runner-rollback.mjs",
     "test:d1-runtime-consumer-contract": "node scripts/test-d1-runtime-consumer-contract.mjs",
     "test:d1-schema-snapshot-rehearsal": "node scripts/test-d1-schema-snapshot-rehearsal.mjs",
-    "test:aupc-registry": "node --experimental-loader ./tests/ts-loader.mjs --test tests/aupc-verifier.test.mts tests/aupc-trust-bundle.test.mts tests/sovereign-key-registry.test.mts"
+    "test:aupc-registry": "node --experimental-loader ./tests/ts-loader.mjs --test tests/aupc-verifier.test.mts tests/aupc-trust-bundle.test.mts tests/sovereign-key-registry.test.mts",
+    "aston:offline:export": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs export",
+    "aston:offline:verify": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs verify",
+    "test:offline-package": "node --experimental-loader ./tests/ts-loader.mjs --test tests/offline-evidence-package.test.mts",
+    "aston:offline:finalize": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs finalize"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261106.1",
