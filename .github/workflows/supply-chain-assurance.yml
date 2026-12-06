@@ -54,3 +54,23 @@ jobs:
             aston-sbom.spdx.json.sha256
           if-no-files-found: error
           retention-days: 30
+
+  # Separate trusted attester job: never place attestation steps in the build job.
+  # This first tranche attests the SBOM and checksum artifacts, not a Worker release.
+  slsa-provenance:
+    name: Signed SLSA provenance for SBOM evidence
+    needs: [dependency-and-sbom]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    permissions:
+      id-token: write
+      actions: read
+      contents: read
+    uses: slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
+    with:
+      watch-jobs: dependency-and-sbom
+      collect-artifacts: true
+      expand-artifacts: true
+      build-from-source: false
+      version: v0.1.1
+      verify: true
+      artifact-name: aston-slsa-provenance-${{ github.sha }}
