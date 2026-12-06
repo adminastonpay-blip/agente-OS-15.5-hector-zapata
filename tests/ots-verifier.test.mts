@@ -12,7 +12,8 @@ import {
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 
-const digestBytes = Uint8Array.from([9, 8, 7, 6]);
+const receipt = { receipt_id: "ots-test-receipt" };
+const digestBytes = new TextEncoder().encode('{"receipt_id":"ots-test-receipt"}');
 const proofBytes = Uint8Array.from([1, 2, 3, 4]);
 const hex = (char: string) => char.repeat(64);
 const checkpoint = {
@@ -57,17 +58,17 @@ function bitcoin(overrides: {
     },
     getBlockHeader: async (hash) => {
       if (hash === hex("e")) return {
-        hash, height: overrides.blocks ?? 115, merkleroot: hex("6"), chainwork: hex("f"),
+        hash, height: overrides.blocks ?? 115, merkleroot: hex("6"), chainwork: hex("f"), time: 1796500000,
       };
       if (hash === checkpoint.blockHash) return {
-        hash, height: checkpoint.height, merkleroot: hex("8"), chainwork: checkpoint.chainwork,
+        hash, height: checkpoint.height, merkleroot: hex("8"), chainwork: checkpoint.chainwork, time: 1796400000,
       };
       if (hash === (overrides.anchorHash ?? anchorHash)) return {
         hash, height: 110, merkleroot: overrides.anchorMerkleRoot ?? anchorMerkleRoot,
-        chainwork: hex("c"),
+        chainwork: hex("c"), time: 1796500000,
       };
       if (hash === hex("9")) return {
-        hash, height: 90, merkleroot: hex("7"), chainwork: hex("9"),
+        hash, height: 90, merkleroot: hex("7"), chainwork: hex("9"), time: 1796300000,
       };
       throw new Error("unknown test block");
     },
@@ -86,7 +87,9 @@ async function fixture(
   return {
     input: {
       proof: proofBytes,
+      receipt,
       receiptDigestSha256,
+      verifyAupcReceipt: async () => "VALID",
       bitcoin: node,
       trustedCheckpoint: checkpoint,
       policy: {
@@ -113,16 +116,22 @@ test("returns VALID only for a digest-bound OTS anchor in the active chain at po
   assert.equal(result.reason, "ots_anchor_confirmed");
   assert.equal(result.evidence.confirmations_observed, 6);
   assert.equal(result.evidence.anchor_block_hash, anchorHash);
+  assert.equal(result.evidence.timestamp_semantics, "upper_bound");
+  assert.equal(result.evidence.anchor_block_time_unix, 1796500000);
   assert.equal(result.nextState.checkpointHeight, checkpoint.height);
 });
 
-test("returns INVALID when the supplied receipt digest differs from the OTS commitment", async () => {
+test("rejects a receipt digest that differs from the locally canonicalized signed envelope", async () => {
   const { input } = await fixture();
   input.receiptDigestSha256 = hex("9");
-  input.otsProofEngine = async ({ expectedDigest }) =>
-    expectedDigest.every((byte, index) => byte === digestBytes[index])
-      ? { status: "ANCHORED", attestations: [{ blockHeight: 110, merkleRoot: anchorMerkleRoot }] }
-      : { status: "INVALID", reason: "digest_mismatch" };
+  const result = await verifyOtsBitcoinAnchor(input);
+  assert.equal(result.verification, "INVALID");
+  assert.equal(result.reason, "receipt_digest_mismatch");
+});
+
+test("returns INVALID when the OTS engine detects a proof commitment mismatch", async () => {
+  const { input } = await fixture();
+  input.otsProofEngine = async () => ({ status: "INVALID", reason: "digest_mismatch" });
   const result = await verifyOtsBitcoinAnchor(input);
   assert.equal(result.verification, "INVALID");
   assert.equal(result.reason, "proof_digest_mismatch");
@@ -142,6 +151,30 @@ test("returns INVALID when the OTS Merkle root does not match the Bitcoin block 
   const result = await verifyOtsBitcoinAnchor(input);
   assert.equal(result.verification, "INVALID");
   assert.equal(result.reason, "ots_merkle_root_mismatch");
+});
+
+test("never returns VALID when the independent AUPC signature verifier rejects the receipt", async () => {
+  const { input } = await fixture();
+  input.verifyAupcReceipt = async () => "INVALID";
+  const result = await verifyOtsBitcoinAnchor(input);
+  assert.equal(result.verification, "INVALID");
+  assert.equal(result.reason, "aupc_signature_invalid");
+});
+
+test("returns INDETERMINATE when the independent AUPC verifier cannot establish signature trust", async () => {
+  const { input } = await fixture();
+  input.verifyAupcReceipt = async () => "INDETERMINATE";
+  const result = await verifyOtsBitcoinAnchor(input);
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "aupc_signature_indeterminate");
+});
+
+test("returns INDETERMINATE when the AUPC verifier is unavailable", async () => {
+  const { input } = await fixture();
+  input.verifyAupcReceipt = async () => { throw new Error("trust bundle unavailable"); };
+  const result = await verifyOtsBitcoinAnchor(input);
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "aupc_signature_unavailable");
 });
 
 test("returns INDETERMINATE when the Bitcoin anchor has fewer confirmations than policy", async () => {
