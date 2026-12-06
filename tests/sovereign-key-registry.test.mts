@@ -58,7 +58,7 @@ async function event(
     base.public_key = {
       algorithm: "Ed25519",
       public_key_raw_b64url: "A".repeat(43),
-      fingerprint_sha256: "a".repeat(64),
+      fingerprint_sha256: await sha("Ed25519\n" + "A".repeat(43)),
     };
   }
   const { approval, ...command } = base;
@@ -75,23 +75,18 @@ async function post(registry: SovereignKeyRegistry, path: string, body: unknown)
 }
 
 test("appends key lifecycle events and projects ordinary revocation separately", async () => {
-  const { registry } = createRegistry();
+  const { registry, sql } = createRegistry();
   const registered = await event("KEY_REGISTERED", 1, null);
   const first = await post(registry, "/v1/events/append", registered);
   assert.equal(first.status, 201);
   const firstBody = await first.json() as any;
 
   const activated = await event("KEY_ACTIVATED", 2, firstBody.event_hash);
-  assert.equal((await post(registry, "/v1/events/append", activated)).status, 201);
-  const revoked = await event("KEY_REVOKED", 3, await sha(canonical({ ...activated, event_hash: undefined })));
-  // Resolve the exact persisted event hash from the append response, rather than
-  // trusting a caller-provided sequence value.
-  const activatedStored = JSON.parse((registry as any).sql?.rows?.[1]?.event_json ?? "{}");
-  const previousHash = activatedStored.event_hash;
-  revoked.previous_event_hash = previousHash;
-  const { approval, ...command } = revoked;
-  const { command_digest: _old, ...approvedFields } = approval;
-  revoked.approval.command_digest = await sha(canonical({ ...command, approval: approvedFields }));
+  const second = await post(registry, "/v1/events/append", activated);
+  assert.equal(second.status, 201);
+  const secondBody = await second.json() as any;
+
+  const revoked = await event("KEY_REVOKED", 3, secondBody.event_hash);
   const revokeResponse = await post(registry, "/v1/events/append", revoked);
   assert.equal(revokeResponse.status, 201);
 
@@ -101,8 +96,8 @@ test("appends key lifecycle events and projects ordinary revocation separately",
   assert.equal(result.key.status, "revoked");
   assert.equal(result.key.revoked_at, "2026-12-06T10:00:00.000Z");
   assert.equal(result.key.compromise_effective_at, null);
+  assert.equal(sql.rows.length, 3);
 });
-
 test("rejects a lifecycle command whose exact approved digest does not match", async () => {
   const { registry } = createRegistry();
   const invalid = await event("KEY_REGISTERED", 1, null);
@@ -124,13 +119,8 @@ test("fails closed when persisted append-only history is tampered with", async (
   const { registry, sql } = createRegistry();
   const registered = await event("KEY_REGISTERED", 1, null);
   assert.equal((await post(registry, "/v1/events/append", registered)).status, 201);
-  const activated = await event("KEY_ACTIVATED", 2, (await (await post(registry, "/v1/events/append", await event("KEY_ACTIVATED", 2, "0".repeat(64)))).json() as any).event_hash);
-  // The invalid previous hash above is rejected; use the first event's actual hash.
   const firstStored = JSON.parse(sql.rows[0].event_json);
-  activated.previous_event_hash = firstStored.event_hash;
-  const { approval, ...command } = activated;
-  const { command_digest: _old, ...approvedFields } = approval;
-  activated.approval.command_digest = await sha(canonical({ ...command, approval: approvedFields }));
+  const activated = await event("KEY_ACTIVATED", 2, firstStored.event_hash);
   assert.equal((await post(registry, "/v1/events/append", activated)).status, 201);
   const persisted = JSON.parse(sql.rows[1].event_json);
   persisted.reason_code = "tampered";
