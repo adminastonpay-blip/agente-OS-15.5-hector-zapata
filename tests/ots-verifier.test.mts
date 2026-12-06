@@ -140,6 +140,13 @@ test("returns INVALID when the OTS Merkle root does not match the Bitcoin block 
   assert.equal(result.reason, "ots_merkle_root_mismatch");
 });
 
+test("returns INDETERMINATE when the Bitcoin anchor has fewer confirmations than policy", async () => {
+  const { input } = await fixture(undefined, bitcoin({ blocks: 113, headers: 113 }));
+  const result = await verifyOtsBitcoinAnchor(input);
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "bitcoin_confirmations_insufficient");
+});
+
 test("returns INDETERMINATE when the local node is on the wrong network", async () => {
   const { input } = await fixture(
     undefined,
