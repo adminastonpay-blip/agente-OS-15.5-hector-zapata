@@ -6,6 +6,7 @@ import { digestAupcTrustBundlePayload, type AupcTrustBundlePayload } from "../sr
 import type { AupcPublicKeyRecord, AupcTrustedTimestamp } from "../src/core/aupc-verifier.ts";
 import {
   createOfflineEvidencePackage,
+  offlineManifestSigningMessage,
   verifyOfflineEvidencePackage,
   type OfflineAntiRollbackState,
 } from "../src/sdk/offline-evidence-package.ts";
@@ -84,12 +85,26 @@ async function fixture() {
     return crypto.subtle.verify("Ed25519", publicKey, raw, input.message);
   };
 
-  const packageData = await createOfflineEvidencePackage({
+  const unsignedPackage = await createOfflineEvidencePackage({
     trustBundle,
     receipt,
     timestampProof,
     createdAt: "2026-12-06T11:00:00.000Z",
   });
+  const manifestSignature = b64url(new Uint8Array(await crypto.subtle.sign(
+    "Ed25519",
+    root.privateKey,
+    offlineManifestSigningMessage(unsignedPackage.manifest),
+  )));
+  const packageData = {
+    ...unsignedPackage,
+    manifest_signature: {
+      key_id: "offline-root-1",
+      algorithm: "Ed25519" as const,
+      signature_encoding: "base64url" as const,
+      signature: manifestSignature,
+    },
+  };
   const options = {
     expectedRegistryId: "offline-test-registry",
     expectedIssuerId: "ASTON_OS",
