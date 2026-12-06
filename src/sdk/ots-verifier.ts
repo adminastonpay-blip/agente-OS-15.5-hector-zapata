@@ -135,12 +135,14 @@ export interface OtsBitcoinVerificationEvidence {
   anchor_block_hash: string | null;
   active_tip_height: number | null;
   active_tip_hash: string | null;
+  active_tip_chainwork: string | null;
   confirmations_observed: number | null;
   confirmations_required: number;
   policy_id: string;
   policy_version: string;
   checkpoint_height: number;
   checkpoint_hash: string;
+  checkpoint_chainwork: string;
 }
 
 export type OtsBitcoinVerificationResult =
@@ -212,12 +214,14 @@ function evidenceBase(input: OtsBitcoinVerificationInput, proofDigest: string): 
     anchor_block_hash: null,
     active_tip_height: null,
     active_tip_hash: null,
+    active_tip_chainwork: null,
     confirmations_observed: null,
     confirmations_required: input.policy.requiredConfirmations,
     policy_id: input.policy.policyId,
     policy_version: input.policy.policyVersion,
     checkpoint_height: input.trustedCheckpoint.height,
     checkpoint_hash: input.trustedCheckpoint.blockHash,
+    checkpoint_chainwork: input.trustedCheckpoint.chainwork,
   };
 }
 
@@ -446,6 +450,7 @@ export async function verifyOtsBitcoinAnchor(
       anchor_block_hash: activeBlockHash,
       active_tip_height: chain.blocks,
       active_tip_hash: chain.bestblockhash,
+      active_tip_chainwork: chain.chainwork,
       confirmations_observed: confirmations,
       anchor_block_time_unix: activeHeader.time,
       timestamp_semantics: "upper_bound",
