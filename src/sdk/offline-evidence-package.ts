@@ -54,6 +54,12 @@ export interface OfflineEvidenceVerificationOptions extends Omit<
 > {
   antiRollbackState?: OfflineAntiRollbackState;
   expectedTenantId?: string;
+  /** Verifies the detached distribution manifest with a regulator-pinned publisher key. */
+  verifyManifestSignature(input: {
+    keyId: string;
+    message: Uint8Array;
+    signature: string;
+  }): Promise<boolean>;
 }
 
 export type OfflineEvidenceVerification =
@@ -165,12 +171,11 @@ export async function verifyOfflineEvidencePackage(
       manifestSignature.signature_encoding !== "base64url" ||
       typeof manifestSignature.signature !== "string" ||
       !/^[A-Za-z0-9_-]{80,100}$/.test(manifestSignature.signature) ||
-      !isRecord(bundle.root_signature) ||
-      manifestSignature.key_id !== bundle.root_signature.key_id) {
+      !isRecord(bundle.root_signature)) {
     return { verification: "INVALID", stage: "package", reason: "offline_manifest_signature_missing_or_invalid" };
   }
   try {
-    const validManifestSignature = await options.verifyRootSignature({
+    const validManifestSignature = await options.verifyManifestSignature({
       keyId: manifestSignature.key_id,
       message: offlineManifestSigningMessage(manifest as unknown as OfflineEvidenceManifest),
       signature: manifestSignature.signature,
