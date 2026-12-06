@@ -55,7 +55,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** RFC 8785-style restricted canonical JSON for the bundle's JSON-only profile. */
 export function canonicalizeAupcTrustBundle(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) {
     return "[" + value.map(canonicalizeAupcTrustBundle).join(",") + "]";
   }
@@ -125,6 +125,9 @@ export async function verifyAupcTrustBundle(
   if (!Number.isFinite(now)) return { verification: "INVALID", reason: "verification_time_invalid" };
   if (payload.registry_version < options.minimumRegistryVersion) {
     return { verification: "INDETERMINATE", reason: "bundle_rollback_detected" };
+  }
+  if (Date.parse(payload.issued_at) > now || Date.parse(payload.issued_at) > Date.parse(payload.expires_at)) {
+    return { verification: "INVALID", reason: "bundle_issue_time_invalid" };
   }
   if (now < Date.parse(payload.not_before) || now > Date.parse(payload.expires_at)) {
     return { verification: "INDETERMINATE", reason: "bundle_outside_validity_window" };
