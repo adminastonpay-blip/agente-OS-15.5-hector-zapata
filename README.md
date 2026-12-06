@@ -4,6 +4,8 @@
 
 ## Security & Supply Chain
 
+[![SLSA Provenance — independently verified, policy level 2](https://img.shields.io/badge/SLSA-Provenance%20verified%20%7C%20policy%20L2-2F6FEB?logo=githubactions&logoColor=white)](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/47634233082)
+
 [![OpenSSF Best Practices — assessment in progress](https://www.bestpractices.dev/projects/16840/badge)](https://www.bestpractices.dev/projects/16840)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/badge)](https://scorecard.dev/viewer/?uri=github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata)
 
