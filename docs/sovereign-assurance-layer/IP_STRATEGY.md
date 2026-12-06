@@ -283,3 +283,52 @@ The private repository now contains an initial offline package builder/verifier 
 - The tool does not contain, generate, or store root private keys, distribution signing keys, receipt signing keys, issuer credentials, or ASTON service credentials.
 
 This implementation does not authorize external publication, mirror creation, key ceremonies, production binding changes, or a license grant. Source extraction, package publication, external deployment, and any commercialization of verifier IP remain subject to separate owner, legal, provenance, and security approval.
+
+## 14. OpenTimestamps + Bitcoin anchoring verifier — implementation boundary and threat model
+
+The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local verification orchestrator, not a calendar client, timestamp issuer, Bitcoin wallet, mining service, or ASTON production integration.
+
+### 14.1 Trust boundaries and responsibilities
+
+- The adapter receives the `.ots` proof bytes and the SHA-256 digest of the canonical complete signed AUPC envelope. It passes both to an explicitly supplied `OtsProofEngine`.
+- The OTS engine is a separate, regulator-selected and version-pinned dependency. It must parse the binary proof, recompute and compare the embedded file-hash commitment, execute the complete OTS operation graph, validate Bitcoin attestations, and operate without calendar, explorer, DNS, or other network access. The adapter does not treat a caller-supplied `verified: true` field as proof.
+- The adapter independently reads Bitcoin Core chain status, genesis hash, active-chain block hash, block header Merkle root, and chainwork through a read-only `BitcoinCoreReader`.
+- The supplied checkpoint and confirmation policy must be provisioned/authenticated outside the evidence package. This module validates their shape and consistency; it does not authenticate checkpoint signatures or policy signatures.
+- The caller owns durable anti-rollback storage. The adapter compares the previous accepted checkpoint with the node's active chain and returns a proposed next state only after a successful verification. The caller must persist it atomically under its own approval and recovery controls.
+
+### 14.2 Security invariants
+
+- `VALID` requires a cryptographically verified OTS proof bound to the exact receipt digest, a matching Bitcoin Merkle root in the active local chain, a healthy synchronized node, a matching genesis/network and trusted checkpoint, no detected checkpoint rollback, and the policy's minimum confirmation depth.
+- `INVALID` is reserved for demonstrated proof/digest/cryptographic/Merkle inconsistencies or malformed evidence.
+- `INDETERMINATE` is mandatory for pending proofs, unavailable verifier/RPC, wrong or unsynchronized node context, checkpoint uncertainty, rollback, inactive/reorganized anchors, or insufficient confirmations.
+- The default minimum node synchronization progress is 0.9999 unless the approved policy supplies a stricter value. The confirmation threshold is mandatory policy input; six confirmations remains a proposed initial profile, not a universal constant or deterministic finality.
+- The optional JSON-RPC helper accepts only HTTP loopback endpoints (127.0.0.1 or ::1), refuses URL-embedded credentials and redirects, and exposes only `getblockchaininfo`, `getblockhash`, and `getblockheader`. Authorization material is supplied by the local operator and must never be logged.
+- Proof input is bounded to 8 MiB to limit untrusted-input resource exhaustion.
+
+### 14.3 Threat model
+
+| Threat | Required mitigation / result |
+|---|---|
+| Receipt substituted after stamping | Recompute the complete-envelope digest and require the OTS engine to match it; `INVALID` on mismatch |
+| Malformed, truncated, or oversized proof | Strict parser in the pinned OTS engine, 8 MiB adapter limit; `INVALID` |
+| Fake OTS result or compromised parser | Pin and review the OTS engine/version, preserve its provenance/SBOM, test against official vectors, independently review the integration; no `VALID` claim until this provider is integrated and validated |
+| Pending calendar receipt presented as anchored | Require a Bitcoin attestation; `INDETERMINATE` |
+| Forged Merkle root or wrong block | Compare proof attestation root to the locally retrieved active-chain header; `INVALID` on mismatch |
+| Wrong Bitcoin network or genesis | Compare configured network and genesis against local node; `INDETERMINATE` |
+| Node still syncing, stale, warning state, or unavailable | Require headers/blocks parity, IBD false, progress threshold and no warnings; `INDETERMINATE` |
+| Chain reorganization / anchor no longer active | Resolve the attested height against the node's active chain on every verification; `INDETERMINATE` |
+| Checkpoint substitution or rollback | Independently provision checkpoint; compare hash and chainwork against the active node and previously accepted durable state; `INDETERMINATE` |
+| RPC SSRF or accidental remote node | Loopback-only RPC endpoint validation, read-only method allowlist, redirect refusal |
+| Confirmation threshold weakened by evidence issuer | Require regulator-local versioned policy input; never read threshold from the receipt or proof |
+| External network dependency or calendar leakage | OTS engine must run offline; adapter has no calendar/explorer client; OS egress denial and network-capture tests remain release gates |
+| False time precision claim | Report the block/confirmation evidence only; do not equate block time with exact creation time or deterministic finality |
+
+### 14.4 Current implementation status and release gates
+
+- The TypeScript adapter and adversarial contract tests are implemented on the Hito 6 feature branch.
+- The OTS binary parser/cryptographic engine remains an explicit dependency boundary. The adapter must not be represented as a complete end-to-end OTS implementation until a pinned provider backed by the official OpenTimestamps implementation (or an equivalently audited implementation) is integrated and validated with real `.ots` vectors.
+- The current test suite uses deterministic provider and Bitcoin Core fixtures. It validates the adapter's state machine and chain/checkpoint handling; it does not prove the correctness of a production OTS parser, a live Bitcoin node, a production checkpoint ceremony, or deployment.
+- Before enabling `VALID` in any regulator or production workflow, add official pending and completed `.ots` vectors, malformed-operation and digest-mismatch vectors, local-node integration tests, reorg/rollback tests, network-egress capture, provider pinning/SBOM, independent security review, and policy/checkpoint authentication.
+- No deployment, production Worker/binding/secret change, R2 write, calendar submission, Bitcoin transaction, public release, repository visibility change, or license grant is part of this implementation.
+
+This adapter is proprietary ASTON OS source in the existing private repository. Its interfaces may later support a separable verifier, but no public SDK release, patent exclusivity, certification recognition, or third-party rights are claimed.
