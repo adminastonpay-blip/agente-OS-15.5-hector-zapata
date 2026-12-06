@@ -90,9 +90,6 @@ async function finalizePackage(args) {
       typeof signature.signature !== "string") {
     throw new Error("offline_manifest_signature_input_invalid");
   }
-  if (signature.key_id !== pack.trust_bundle.root_signature.key_id) {
-    throw new Error("offline_manifest_signer_must_match_bundle_root");
-  }
   const finalized = { ...pack, manifest_signature: signature };
   const output = JSON.stringify(finalized, null, 2) + "\n";
   if (Buffer.byteLength(output, "utf8") > MAX_PACKAGE_BYTES) throw new Error("package_size_limit_exceeded");
@@ -113,6 +110,7 @@ async function verifyPackage(args) {
   if (!provider || typeof provider.expectedRegistryId !== "string" ||
       typeof provider.expectedIssuerId !== "string" ||
       typeof provider.verifyRootSignature !== "function" ||
+      typeof provider.verifyManifestSignature !== "function" ||
       typeof provider.verifyTimestampProof !== "function") {
     throw new Error("offline_provider_contract_invalid");
   }
@@ -131,6 +129,7 @@ async function verifyPackage(args) {
     ...(typeof args["expected-tenant"] === "string" ? { expectedTenantId: args["expected-tenant"] } : {}),
     ...(typeof provider.now === "string" ? { now: provider.now } : {}),
     verifyRootSignature: provider.verifyRootSignature,
+    verifyManifestSignature: provider.verifyManifestSignature,
     verifyTimestampProof: provider.verifyTimestampProof,
   });
 
