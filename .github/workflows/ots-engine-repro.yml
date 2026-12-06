@@ -1,6 +1,9 @@
 name: OTS source build and offline corpus inspection
 
 on:
+  push:
+    branches:
+      - ci/hito6-ots-engine-source-build
   pull_request:
     paths:
       - ".github/workflows/ots-engine-repro.yml"
