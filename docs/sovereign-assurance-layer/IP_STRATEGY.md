@@ -121,3 +121,32 @@ This strategy does not authorize:
 ## 9. Decision gate
 
 The present deliverable records the intended public/private boundary only. Any actual public release requires a separate owner decision and legal/security review. Implementation of the Sovereign Assurance Layer remains gated on the production Health Check passing the criteria in `DEPLOYMENT_GUIDE.md`.
+
+## 10. Implemented verifier boundary — private issuer, independently usable verifier
+
+The intended product boundary is now reflected in the repository's verifier implementation, while public distribution remains a separate release decision:
+
+- **Private ASTON issuer/signing engine:** `src/routes/proof.ts` and the private execution/governance services assemble AUPC evidence and issue signed receipts. The Ed25519 private key is supplied through the protected `AUPC_SIGNING_KEY_PKCS8_B64URL` secret; `AUPC_KEY_ID` is an identifier, not key material. Control Gate, SafetyInterlock, internal policy composition, execution orchestration, and signing custody remain proprietary.
+- **Verifier implementation:** `src/core/aupc-verifier.ts` provides read-only verification logic. `src/sdk/independent-regulator.ts` adapts it to a portable evidence-package interface and accepts trust providers supplied by the verifier operator.
+- **Hosted convenience adapter:** `POST /v1/proof/verify` delegates key resolution and timestamp validation to separate service bindings. It is not itself an independent trust authority; missing trust dependencies must remain fail-closed.
+- **Public distribution status:** the verifier source is currently part of the private ASTON OS 15.5 repository. It is designed to be separable and independently operated, but it has **not** thereby been published as a public repository/package or granted an open-source license. Any extraction, publication, Apache-2.0 grant, or public SDK release requires a separate owner decision, provenance/chain-of-title review, security review, and legal approval.
+
+The separation is architectural and capability-based: the verifier receives public receipts, public keys/trust bundles, and independently validated timestamp proofs; it receives no signing private key, issuer credential, private policy engine, or signing endpoint capability. The verifier must not import or invoke the private signing path. Conversely, the private issuer must not be treated as the sole authority for the verifier's trust roots.
+
+### Sovereign Key Registry and trust-root boundary
+
+The Sovereign Key Registry is a trust-distribution component, not a signing-key vault. It stores public key material and append-only lifecycle evidence only. Private signing keys remain in an approved isolated key-custody boundary and never enter registry storage, trust bundles, receipts, logs, or verifier responses.
+
+A regulator must be able to pin an independently authenticated registry root and validate versioned trust bundles without calling ASTON's private signing engine. The registry's trust-bundle signing authority must not be bootstrapped solely from the same mutable registry data it signs; use an offline or otherwise independently governed root with explicit rollover and recovery procedures.
+
+### Intellectual-property and release controls
+
+- Keep the ASTON OS 15.5 repository private and proprietary; this update does not change repository visibility or licensing.
+- Treat the verifier's protocol-facing interfaces and minimal verifier package as a potential public/open-source surface, not as already released public IP.
+- Keep issuer implementation, private key custody, policy logic, tenant control plane, operational workflows, and internal evidence assembly private.
+- Before any public SDK extraction, create a reviewed source allow-list and verify that no private signing, policy, customer, secret, or internal endpoint code is included.
+- Maintain separate SBOMs, provenance, release signing, vulnerability response, and versioning for any future public verifier distribution.
+- A public verifier license does not grant rights to ASTON's private engine, marks, certification program, or hosted services.
+
+This boundary is a product/IP architecture statement, not a claim of patent exclusivity, legal protection, regulator recognition, or public release.
+
