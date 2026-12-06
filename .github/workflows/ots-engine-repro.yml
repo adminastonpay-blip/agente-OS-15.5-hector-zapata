@@ -151,12 +151,18 @@ jobs:
           echo "$install_root/bin" >> "$GITHUB_PATH"
           "$install_root/bin/bitcoind" --version
 
+      - name: Install locked Node.js test dependencies
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Run Bitcoin Core regtest adapter contract
         shell: bash
         run: |
           set -euo pipefail
           command -v bitcoind
           bitcoind --version
+          test -x node_modules/.bin/tsc
           node --experimental-loader ./tests/ts-loader.mjs scripts/ots-regtest-contract.mts \
             | tee regtest-evidence.json
 
