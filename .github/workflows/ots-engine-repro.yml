@@ -9,6 +9,9 @@ on:
       - ".github/workflows/ots-engine-repro.yml"
       - "docs/hito6-ots-engine-sandbox.md"
       - "docs/sovereign-assurance-layer/IP_STRATEGY.md"
+      - "scripts/verify-ots-public-headers.py"
+      - "scripts/ots-regtest-contract.mts"
+      - "src/sdk/ots-verifier.ts"
   workflow_dispatch:
 
 permissions:
