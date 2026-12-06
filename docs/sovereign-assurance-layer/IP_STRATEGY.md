@@ -443,3 +443,57 @@ The run's `regtest-evidence.json` reported both mining addresses valid, `active_
 The three Hito 6 regtest acceptance assertions and both public-header cross-checks passed in workflow #19. This closes the previously failing test criteria for the defined adapter/RPC contract, subject to review/merge of this evidence update. The regtest uses a deterministic test OTS engine: it is not actual OpenTimestamps cryptographic proof verification. The header cross-check replays OTS commitment operations and checks headers/PoW using two public explorer data sources; it is not independent full-node consensus validation. The offline `ots info` corpus inspection is parsing/structure evidence, not `ots verify`.
 
 Hito 7 remains responsible for independent verification with a trusted, synchronized Bitcoin Core mainnet node (full or supported pruned configuration), including consensus validation, active-chain/chainwork/checkpoint checks and actual `ots verify`. The upstream OTS engine remains a separately pinned dependency boundary and is not yet integrated into the TypeScript adapter. No production deployment or infrastructure change is implied by these test results.
+
+
+## 15. Commercial transition — Design Partner first; Hito 7 paused
+
+**Status recorded: 2026-12-06**
+
+### 15.1 Repository confidentiality and IP posture
+
+- GitHub repository `adminastonpay-blip/agente-OS-15.5-hector-zapata` was checked through the GitHub repository API on 2026-12-06. The API returned `private: true` and `visibility: private`; default branch: `main`.
+- This records the observed repository state at the time of the check. It does not replace periodic access review, branch-protection review, collaborator review, or secret-scanning controls.
+- The repository remains proprietary. No source code, license, ownership, or access permissions are changed by this commercial transition.
+- Investor and customer-facing materials must be shared through controlled channels and must not be added to public repositories or sent with internal source, secrets, signing keys, customer data, or private policy details.
+
+### 15.2 Data Room status
+
+- Data Room v0.1 has been generated outside the Git repository as a local package: `ASTON_Investor_Data_Room_v0.1.zip`.
+- Package SHA-256: `1ce5fa1f504da03004a4bd42eeaeb2e4b58bb9fb8d01de53f6dcbba6740d819f`.
+- The package includes the Hito 6 evidence manifest and original workflow evidence, competitive map, insurer pilot outline, investor pitch deck, executive brief, and supporting provenance/SBOM material.
+- The Data Room is a generated working package, not an independently audited data room, not a legal due-diligence certification, and not evidence of customer adoption or revenue.
+- The package remains outside this repository. Access should be granted selectively after recipient identity and confidentiality requirements are confirmed.
+- Outstanding diligence items remain: corporate/legal records, cap table, IP assignments and chain of title, audited financials/runway, customer LOIs/contracts, validated pricing, independent security assessment, privacy controls, and incident-response materials.
+
+### 15.3 Hito 6 — evidence boundary
+
+Hito 6 is treated as closed for its defined acceptance scope based on the successful OTS workflow #19 (run ID `47619555353`) and the evidence recorded above. The three Bitcoin Core regtest adapter-contract assertions passed: active-chain anchor `VALID`, altered proof `INVALID`, and stale branch after reorganization `INVALID`. The two completed OTS vectors also passed the documented public-header cross-check against Blockstream Esplora and mempool.space.
+
+These results must be described precisely:
+- The regtest used a deterministic test OTS engine; it validated the Bitcoin Core RPC/adapter contract and reorganization handling, not end-to-end OTS cryptographic verification.
+- The public-header cross-check used two public explorer data sources; it was not independent full-node consensus validation.
+- The upstream OTS engine remains a separately pinned dependency boundary and is not yet integrated into the TypeScript adapter.
+- Hito 6 does not establish production deployment, certification, regulatory recognition, legal compliance, customer adoption, or exact wall-clock proof of creation.
+
+### 15.4 Commercial priority and Design Partner offer
+
+The immediate objective is to secure one insurer or insurance-technology Design Partner for a controlled 8–10 week pilot. The proposed commercial range is **€15,000–€30,000**, subject to scope, procurement, tax, legal terms, and written agreement.
+
+Pilot hypothesis:
+- Create a signed AUPC receipt for each selected workflow action, linking the actor/authority, applicable policy reference, decision, approval context, and integrity-protected evidence references.
+- Allow an authorized reviewer to verify the receipt and evidence package offline using independently provisioned trust material, without depending on ASTON's hosted issuer at verification time.
+- Run in shadow/assurance mode. ASTON does not automatically deny, approve, settle, or alter coverage/payment decisions.
+- Do not put personal data, claim documents, or confidential evidence on a public blockchain or public calendar. Retain source records in the customer's controlled systems.
+- Agree measurable acceptance criteria before kickoff: receipt coverage, tamper detection, offline-verification reproducibility, false-block rate, verification latency/cost, audit-preparation effort, and zero unauthorized disclosure.
+
+The first outreach target is Gustavo (León), plus suitable insurance/fintech contacts in Argentina. The request is for an exploratory meeting and a potential Design Partner relationship, not a representation that a customer has already agreed.
+
+### 15.5 Hito 7 decision gate — paused
+
+Hito 7 mainnet work is **PAUSED** until a prospective customer signs a Letter of Intent (LOI) or equivalent written Design Partner commitment and the owner explicitly authorizes resumption.
+
+The LOI should identify the participating legal entity, executive sponsor, business owner, pilot scope, data/access boundaries, target dates, success criteria, commercial intent, confidentiality terms, and a named path to a definitive pilot agreement.
+
+When the gate is satisfied, Hito 7 must resume as a separately scoped engineering phase. It still requires a trusted synchronized Bitcoin Core mainnet node, independently authenticated checkpoint and chainwork/active-chain validation, integration of a pinned real OTS verification engine, and the corresponding adversarial/offline tests and security review. Hito 6 completion must not be used to imply that these Hito 7 requirements are already complete.
+
+No Hito 7 code, mainnet verification, deployment, production infrastructure change, or customer-data integration is authorized by this status update.
