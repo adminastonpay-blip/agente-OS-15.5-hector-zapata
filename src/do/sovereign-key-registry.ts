@@ -77,7 +77,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function canonical(value: unknown): string {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
   if (Array.isArray(value)) return "[" + value.map(canonical).join(",") + "]";
   const record = value as Record<string, unknown>;
   return "{" + Object.keys(record).sort().map((key) =>
@@ -247,7 +247,7 @@ export class SovereignKeyRegistry {
           row.key_id !== event.key_id || row.event_type !== event.event_type ||
           !validEvent(event) || storedHash !== row.event_hash ||
           (index === 0 ? row.previous_event_hash !== null : row.previous_event_hash !== rows[index - 1].event_hash) ||
-          event.previous_event_hash !== row.previous_event_hash ||
+          event.previous_event_hash !== row.previous_event_hash || event.recorded_at !== row.recorded_at ||
           await sha256(canonical(unsignedEvent)) !== row.event_hash) {
         throw new Error("registry_event_chain_invalid");
       }
