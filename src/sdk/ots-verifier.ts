@@ -1,3 +1,5 @@
+import { canonicalizeJson } from "../core/attestation";
+
 /**
  * Offline OpenTimestamps + Bitcoin Core verification adapter.
  *
@@ -57,6 +59,8 @@ export interface BitcoinCoreBlockHeader {
   height: number;
   merkleroot: string;
   chainwork: string;
+  /** Consensus header time; an upper bound, not an exact creation time. */
+  time: number;
 }
 
 export interface BitcoinCoreReader {
@@ -89,10 +93,25 @@ export interface OtsBitcoinAntiRollbackState {
   checkpointChainwork: string;
 }
 
+export type AupcReceiptVerificationStatus = "VALID" | "INVALID" | "INDETERMINATE";
+
+export type AupcReceiptVerifier = (input: {
+  receipt: unknown;
+  receiptDigestSha256: string;
+  /** Bitcoin block time is used conservatively as an existence upper bound. */
+  timestampUpperBound: string;
+  anchorBlockHeight: number;
+  anchorBlockHash: string;
+}) => Promise<AupcReceiptVerificationStatus>;
+
 export interface OtsBitcoinVerificationInput {
   proof: Uint8Array;
+  /** Complete signed AUPC envelope; its digest is recomputed locally. */
+  receipt: unknown;
   /** SHA-256 of UTF-8(canonicalizeJson(complete signed AUPC envelope)). */
   receiptDigestSha256: string;
+  /** Must verify the same receipt's signature, Trust Bundle and key lifecycle. */
+  verifyAupcReceipt: AupcReceiptVerifier;
   bitcoin: BitcoinCoreReader;
   /** Must be provisioned and authenticated independently of this package. */
   trustedCheckpoint: TrustedBitcoinCheckpoint;
@@ -107,6 +126,8 @@ export interface OtsBitcoinVerificationEvidence {
   ots_proof_sha256: string;
   bitcoin_network: string | null;
   anchor_block_height: number | null;
+  anchor_block_time_unix: number | null;
+  timestamp_semantics: "upper_bound" | null;
   anchor_block_hash: string | null;
   active_tip_height: number | null;
   active_tip_hash: string | null;
@@ -127,14 +148,16 @@ export type OtsBitcoinVerificationResult =
     }
   | {
       verification: "INVALID";
-      reason: "receipt_digest_invalid" | "proof_malformed" | "proof_digest_mismatch" |
+      reason: "receipt_digest_invalid" | "receipt_malformed" | "receipt_digest_mismatch" |
+        "aupc_signature_invalid" | "proof_malformed" | "proof_digest_mismatch" |
         "ots_cryptographic_proof_invalid" | "ots_anchor_malformed" | "ots_merkle_root_mismatch";
       evidence?: Partial<OtsBitcoinVerificationEvidence>;
     }
   | {
       verification: "INDETERMINATE";
       reason: "proof_pending" | "ots_verifier_unavailable" | "bitcoin_node_unavailable" |
-        "bitcoin_node_unsynchronized" | "bitcoin_network_mismatch" | "policy_invalid" | "checkpoint_unavailable" |
+        "bitcoin_node_unsynchronized" | "bitcoin_network_mismatch" | "policy_invalid" | "aupc_signature_unavailable" |
+        "aupc_signature_indeterminate" | "checkpoint_unavailable" |
         "checkpoint_mismatch" | "anti_rollback_state_invalid" | "checkpoint_rollback_detected" |
         "bitcoin_anchor_not_active" | "bitcoin_confirmations_insufficient";
       evidence?: Partial<OtsBitcoinVerificationEvidence>;
@@ -178,6 +201,8 @@ function evidenceBase(input: OtsBitcoinVerificationInput, proofDigest: string): 
     ots_proof_sha256: proofDigest,
     bitcoin_network: null,
     anchor_block_height: null,
+    anchor_block_time_unix: null,
+    timestamp_semantics: null,
     anchor_block_hash: null,
     active_tip_height: null,
     active_tip_hash: null,
@@ -231,6 +256,14 @@ export async function verifyOtsBitcoinAnchor(
   if (typeof input.receiptDigestSha256 !== "string" || !HEX_32.test(input.receiptDigestSha256)) {
     return invalid("receipt_digest_invalid");
   }
+  if (!isRecord(input.receipt)) return invalid("receipt_malformed");
+  let computedReceiptDigest: string;
+  try {
+    computedReceiptDigest = await sha256Hex(new TextEncoder().encode(canonicalizeJson(input.receipt)));
+  } catch {
+    return invalid("receipt_malformed");
+  }
+  if (computedReceiptDigest !== input.receiptDigestSha256) return invalid("receipt_digest_mismatch");
   if (!validCheckpoint(input.trustedCheckpoint)) return indeterminate("checkpoint_unavailable");
   if (!validPolicy(input.policy)) return indeterminate("policy_invalid");
   if (input.policy.network !== input.trustedCheckpoint.network ||
@@ -249,7 +282,7 @@ export async function verifyOtsBitcoinAnchor(
   const proofDigest = await sha256Hex(input.proof);
   const evidence = evidenceBase(input, proofDigest);
   const expectedDigest = Uint8Array.from(
-    input.receiptDigestSha256.match(/../g)!.map((byte) => Number.parseInt(byte, 16)),
+    computedReceiptDigest.match(/../g)!.map((byte) => Number.parseInt(byte, 16)),
   );
 
   let inspection: OtsProofInspection;
@@ -370,6 +403,9 @@ export async function verifyOtsBitcoinAnchor(
     if (activeHeader.hash !== activeBlockHash || activeHeader.height !== attestation.blockHeight) {
       return indeterminate("bitcoin_anchor_not_active", evidence);
     }
+    if (!Number.isSafeInteger(activeHeader.time) || activeHeader.time <= 0 || activeHeader.time > 0xffffffff) {
+      return indeterminate("bitcoin_node_unsynchronized", evidence);
+    }
     if (activeHeader.merkleroot !== attestation.merkleRoot) {
       return invalid("ots_merkle_root_mismatch", {
         ...evidence, bitcoin_network: chain.chain, anchor_block_height: attestation.blockHeight as number,
@@ -388,8 +424,24 @@ export async function verifyOtsBitcoinAnchor(
       active_tip_height: chain.blocks,
       active_tip_hash: chain.bestblockhash,
       confirmations_observed: confirmations,
+      anchor_block_time_unix: activeHeader.time,
+      timestamp_semantics: "upper_bound",
     };
     if (confirmations >= input.policy.requiredConfirmations) {
+      let aupcStatus: AupcReceiptVerificationStatus;
+      try {
+        aupcStatus = await input.verifyAupcReceipt({
+          receipt: input.receipt,
+          receiptDigestSha256: computedReceiptDigest,
+          timestampUpperBound: new Date(activeHeader.time * 1000).toISOString(),
+          anchorBlockHeight: attestation.blockHeight as number,
+          anchorBlockHash: activeBlockHash,
+        });
+      } catch {
+        return indeterminate("aupc_signature_unavailable", anchorEvidence);
+      }
+      if (aupcStatus === "INVALID") return invalid("aupc_signature_invalid", anchorEvidence);
+      if (aupcStatus !== "VALID") return indeterminate("aupc_signature_indeterminate", anchorEvidence);
       return {
         verification: "VALID",
         reason: "ots_anchor_confirmed",
