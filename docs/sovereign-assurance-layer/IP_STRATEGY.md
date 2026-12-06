@@ -292,7 +292,7 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 
 - The adapter receives the `.ots` proof bytes and the complete signed AUPC envelope. It canonicalizes the envelope and recomputes its SHA-256 digest locally; a separately supplied digest must match exactly before the proof is inspected.
 - Before returning `VALID`, the adapter requires an explicit independent AUPC verifier callback bound to the same envelope and digest. That callback must validate the Ed25519 signature, independently trusted Trust Bundle/root, signing-key lifecycle and anti-rollback context. `INVALID` or unavailable/ambiguous AUPC trust can never be bypassed by a valid Bitcoin anchor.
-- The AUPC verifier receives the Bitcoin header time as a conservative existence upper bound (the receipt existed no later than that block time), not as an exact creation timestamp. The result evidence labels this semantics explicitly.
+- The AUPC verifier receives the Bitcoin header's approximate consensus timestamp, not an exact wall-clock creation time or strict time bound. Its key-lifecycle policy must account for timestamp uncertainty and return `INDETERMINATE` when a revocation/validity boundary cannot be resolved safely. The result evidence labels this semantics explicitly.
 - The adapter passes the digest to an explicitly supplied `OtsProofEngine`.
 - The OTS engine is a separate, regulator-selected and version-pinned dependency. It must parse the binary proof, recompute and compare the embedded file-hash commitment, execute the complete OTS operation graph, validate Bitcoin attestations, and operate without calendar, explorer, DNS, or other network access. The adapter does not treat a caller-supplied `verified: true` field as proof.
 - The adapter independently reads Bitcoin Core chain status, genesis hash, active-chain block hash, block header Merkle root, and chainwork through a read-only `BitcoinCoreReader`.
@@ -325,7 +325,7 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 | RPC SSRF or accidental remote node | Loopback-only RPC endpoint validation, read-only method allowlist, redirect refusal |
 | Confirmation threshold weakened by evidence issuer | Require regulator-local versioned policy input; never read threshold from the receipt or proof |
 | External network dependency or calendar leakage | OTS engine must run offline; adapter has no calendar/explorer client; OS egress denial and network-capture tests remain release gates |
-| False time precision claim | Treat the Bitcoin header time only as a conservative existence upper bound; never report it as exact creation time or deterministic finality |
+| False time precision claim | Treat the Bitcoin header time as an approximate consensus timestamp only; never report it as exact creation time, a strict wall-clock bound, or deterministic finality |
 
 ### 14.4 Current implementation status and release gates
 
