@@ -306,3 +306,58 @@ Estas decisiones requieren revisión de seguridad, legal/IP y owner; no se presu
 ## 11. Estado de entrega
 
 Esta PR propone diseño y documentación. No crea el repositorio independiente, mirrors, buckets, claves, HSM, timestamp services, checkpoint services, ni infraestructura de regulador. No cambia el Worker `agente-os-15-5-hector-zapata`, bindings, secretos, D1, Durable Objects, despliegues, Shopify, visibilidad del repositorio o licencias. El objetivo offline es una propiedad de aceptación futura condicionada a que todos los insumos de confianza y el estado anti-rollback estén provisionados localmente.
+
+
+## 12. Hito 5 implementation slice — offline package CLI and verifier
+
+The repository now contains a first code slice for creating and verifying a single-file JSON transfer package. This is a local toolchain implementation, not a deployed distribution service.
+
+### 12.1 Files and interfaces
+
+- `src/sdk/offline-evidence-package.ts`: pure package builder/verifier, canonical SHA-256 manifest checks, detached manifest-signature verification, Trust Bundle verification, receipt verification, and monotonic anti-rollback decision logic.
+- `scripts/aston-offline-package.mjs`: Node CLI for `export`, `finalize`, and `verify`.
+- `scripts/ts-loader.mjs`: local TypeScript loader used by the CLI; no network package resolution at runtime.
+- `scripts/offline-regulator-provider.example.mjs`: regulator-owned provider template. It pins separate root and distribution public keys. Its timestamp verifier deliberately returns null until a real local timestamp/transparency proof verifier is implemented.
+- `tests/offline-evidence-package.test.mts`: adversarial tests for package tampering, manifest-signature forgery, rollback, same-version equivocation, root substitution, missing timestamp validation, and no-fetch behavior.
+
+### 12.2 Package format and signing flow
+
+The package is one JSON file that can be copied to approved removable media. It contains the Trust Bundle, AUPC receipt, opaque timestamp proof, and a manifest binding their canonical SHA-256 digests. The manifest is detached from the Trust Bundle signature and is authenticated with a separately pinned distribution-publisher Ed25519 key. The Trust Bundle itself continues to be authenticated with the independently pinned registry root. The two authorities are deliberately separate.
+
+1. Export creates an immutable staging JSON file with `manifest_signature: null` and prints `manifest_signing_message_b64url`.
+2. An approved offline distribution signer signs the decoded message bytes using its separately governed key. The private key is never passed to this CLI or stored in the repository.
+3. Save the detached signature as JSON with `key_id`, `algorithm: "Ed25519"`, `signature_encoding: "base64url"`, and `signature`.
+4. Finalize attaches that signature and writes a new immutable package file. The verifier rejects staging packages without a valid manifest signature.
+5. The regulator verifies the package with a local provider that pins the distribution key and Trust Bundle root independently.
+
+Example commands:
+
+```sh
+npm run aston:offline:export -- --bundle trust-bundle.json --receipt receipt.json --timestamp-proof timestamp-proof.json --out /media/USB/aston-staging.json
+npm run aston:offline:finalize -- --package /media/USB/aston-staging.json --signature manifest-signature.json --out /media/USB/aston-package.json
+npm run aston:offline:verify -- --package /media/USB/aston-package.json --provider ./regulator-provider.mjs --state ./anti-rollback-state.json --expected-tenant tenant-123
+```
+
+The export path refuses to overwrite an existing output. Finalization also creates a new file rather than mutating the staging artifact.
+
+### 12.3 Offline verifier contract
+
+The regulator provider must implement three local cryptographic operations:
+
+- `verifyRootSignature`: validate the Trust Bundle signature against the root public key/fingerprint pinned out-of-band.
+- `verifyManifestSignature`: validate the detached package manifest using a separate regulator-pinned distribution publisher key.
+- `verifyTimestampProof`: cryptographically validate the actual timestamp/transparency proof and bind it to SHA-256 of the canonical complete receipt envelope, including its signature. It must return null unless all checks pass.
+
+The example provider intentionally fails closed for timestamp proofs. Therefore it is a template, not a production timestamp verifier; a real regulator-specific proof adapter is a release prerequisite. The verifier never accepts a caller-provided `verified: true` as proof.
+
+Anti-rollback state stores registry/issuer scope, accepted registry version, complete Trust Bundle digest, predecessor digest, and root key ID. A valid new bundle must be strictly newer and directly reference the previously accepted bundle digest. Same version plus same digest is idempotent; same version with another digest is equivocation; lower versions and broken predecessor links fail closed. State is written atomically only after the bundle, receipt, manifest, and timestamp proof all verify. Regulators must protect and back up this state; deleting or restoring it to an older version is outside the SDK's protection boundary.
+
+The CLI itself makes no network requests and disables global `fetch` in verify mode. This is not an OS-level air-gap guarantee: for production acceptance, run it on a host or isolated execution environment with network egress denied by the operating system/firewall. The SDK is pure and uses only caller-provided local trust/time providers.
+
+### 12.4 Current maturity and release gate
+
+Implemented in code (subject to CI and review): package construction, manifest digest checks, detached manifest signature verification, local root verification callback, receipt verification through the Trust Bundle, caller-owned timestamp validation, monotonic anti-rollback decisions, and atomic state update in the CLI.
+
+Not yet implemented or proven: an actual timestamp/transparency proof format adapter, HSM/secure signing integration, hardened regulator state storage/backup, OS-enforced network isolation, USB custody/scan workflow, distribution mirrors, root-rotation ceremony tooling, and an end-to-end witnessed regulator trial. The tool does not generate or store private keys and does not publish artifacts.
+
+No production Worker, Cloudflare resource, binding, secret, D1 database, Durable Object, Shopify theme, repository visibility, or license is changed by this code slice. A green CI run is code evidence only; it does not establish deployed infrastructure, key custody, regulator acceptance, or production air-gap assurance.
