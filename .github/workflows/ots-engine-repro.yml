@@ -1,0 +1,112 @@
+name: OTS source build and offline corpus inspection
+
+on:
+  push:
+    branches:
+      - ci/hito6-ots-engine-source-build
+  pull_request:
+    paths:
+      - ".github/workflows/ots-engine-repro.yml"
+      - "docs/hito6-ots-engine-sandbox.md"
+      - "docs/sovereign-assurance-layer/IP_STRATEGY.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-build-and-offline-inspection:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout ASTON documentation branch
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install pinned build and audit tools
+        run: |
+          python -m pip install --disable-pip-version-check \
+            build==1.2.2.post1 \
+            setuptools==75.8.0 \
+            wheel==0.45.1 \
+            cyclonedx-bom==4.1.0 \
+            pip-audit==2.7.3
+
+      - name: Clone and pin official upstream source commits
+        shell: bash
+        run: |
+          set -euo pipefail
+          git clone https://github.com/opentimestamps/opentimestamps-client.git upstream-client
+          git -C upstream-client checkout --detach f3a9e92e4dcb89ed93396d71ec808b3290a438c4
+          test "$(git -C upstream-client rev-parse HEAD)" = "f3a9e92e4dcb89ed93396d71ec808b3290a438c4"
+          test "$(cat upstream-client/otsclient/__init__.py | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1)" = "0.8.0"
+
+          git clone https://github.com/opentimestamps/python-opentimestamps.git upstream-library
+          git -C upstream-library checkout --detach 8c3dc6fbdf6fcba054e78643e9df5eccd8c9fce4
+          test "$(git -C upstream-library rev-parse HEAD)" = "8c3dc6fbdf6fcba054e78643e9df5eccd8c9fce4"
+          test "$(cat upstream-library/opentimestamps/__init__.py | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -1)" = "0.5.0"
+
+          {
+            git -C upstream-client show -s --format=fuller HEAD
+            git -C upstream-library show -s --format=fuller HEAD
+          } > source-provenance.txt
+
+      - name: Build both upstream wheels from source
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          python -m build --wheel --no-isolation --outdir dist upstream-library
+          python -m build --wheel --no-isolation --outdir dist upstream-client
+          sha256sum dist/* > artifact-sha256.txt
+
+      - name: Install built wheels and capture resolved environment
+        run: |
+          set -euo pipefail
+          python -m pip install --no-deps dist/opentimestamps-0.5.0-py3-none-any.whl
+          python -m pip install dist/opentimestamps_client-0.8.0-py3-none-any.whl
+          python -m pip freeze --all | sort > runtime-freeze.txt
+          ots --version
+
+      - name: Generate SBOM and audit runtime dependencies
+        run: |
+          set -euo pipefail
+          cyclonedx-py environment --output-format JSON --output-file sbom.cdx.json
+          pip-audit --strict
+
+      - name: Inspect all four official vectors without network access
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y strace
+          mkdir -p vector-results
+          for vector in hello-world.txt.ots incomplete.txt.ots two-calendars.txt.ots empty.ots; do
+            test -s "upstream-client/examples/$vector"
+            sha256sum "upstream-client/examples/$vector" >> vector-sha256.txt
+            strace -f -e trace=network -o "vector-results/$vector.strace" \
+              ots info "upstream-client/examples/$vector" \
+              > "vector-results/$vector.info.txt" 2>&1
+            if grep -E 'connect\(|sendto\(|sendmsg\(' "vector-results/$vector.strace"; then
+              echo "Unexpected network syscall while parsing $vector" >&2
+              exit 1
+            fi
+          done
+
+      - name: Upload build evidence (not a production artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ots-source-build-evidence
+          path: |
+            dist/
+            artifact-sha256.txt
+            vector-sha256.txt
+            source-provenance.txt
+            runtime-freeze.txt
+            sbom.cdx.json
+            vector-results/
+          if-no-files-found: error
+          retention-days: 30
