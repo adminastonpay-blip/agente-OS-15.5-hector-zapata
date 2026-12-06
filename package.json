@@ -29,7 +29,8 @@
     "test:aupc-registry": "node --experimental-loader ./tests/ts-loader.mjs --test tests/aupc-verifier.test.mts tests/aupc-trust-bundle.test.mts tests/sovereign-key-registry.test.mts",
     "aston:offline:export": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs export",
     "aston:offline:verify": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs verify",
-    "test:offline-package": "node --experimental-loader ./tests/ts-loader.mjs --test tests/offline-evidence-package.test.mts"
+    "test:offline-package": "node --experimental-loader ./tests/ts-loader.mjs --test tests/offline-evidence-package.test.mts",
+    "aston:offline:finalize": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs finalize"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261106.1",
