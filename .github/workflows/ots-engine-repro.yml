@@ -114,7 +114,6 @@ jobs:
             fi
           done
 
-
       - name: Cross-check completed OTS vectors against public Bitcoin headers
         run: |
           set -euo pipefail
@@ -123,12 +122,41 @@ jobs:
             --client-dir upstream-client \
             --output mainnet-header-evidence/ots-mainnet-header-evidence.json
 
+      - name: Install verified official Bitcoin Core 27.0
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="27.0"
+          archive="bitcoin-${version}-x86_64-linux-gnu.tar.gz"
+          base_url="https://bitcoincore.org/bin/bitcoin-core-${version}"
+          install_root="$RUNNER_TEMP/bitcoin-core-${version}"
+          mkdir -p "$RUNNER_TEMP/bitcoin-download" "$install_root"
+          cd "$RUNNER_TEMP/bitcoin-download"
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base_url/$archive" --output "$archive"
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "$base_url/SHA256SUMS" --output SHA256SUMS
+
+          expected="$(awk -v file="$archive" '$2 == file { print $1 }' SHA256SUMS)"
+          if [[ ! "$expected" =~ ^[[:xdigit:]]{64}$ ]]; then
+            echo "Official SHA256SUMS does not contain exactly one valid checksum for $archive" >&2
+            exit 1
+          fi
+          printf '%s  %s\n' "$expected" "$archive" | sha256sum --check --strict -
+
+          tar --extract --gzip --file "$archive" \
+            --directory "$install_root" --strip-components=1
+          test -x "$install_root/bin/bitcoind"
+          echo "$install_root/bin" >> "$GITHUB_PATH"
+          "$install_root/bin/bitcoind" --version
+
       - name: Run Bitcoin Core regtest adapter contract
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y bitcoind
+          command -v bitcoind
+          bitcoind --version
           node --experimental-loader ./tests/ts-loader.mjs scripts/ots-regtest-contract.mts \
             | tee regtest-evidence.json
 
