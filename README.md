@@ -2,6 +2,13 @@
 
 **Sovereign Decision OS** — Sistema de decisión soberano basado en Cloudflare Workers.
 
+## Security & Supply Chain
+
+[![OpenSSF Best Practices — assessment in progress](https://www.bestpractices.dev/projects/16840/badge)](https://www.bestpractices.dev/projects/16840)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/badge)](https://scorecard.dev/viewer/?uri=github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata)
+
+> SLSA Build L3 is not claimed: authenticated provenance for a named release artifact has not yet been independently verified. The Best Practices assessment is registered (project ID 16840) and remains in progress; neither badge implies certification or a security guarantee.
+
 ## Características
 
 - **RAG Semántico** con Vectorize + Session Durable Object + AI Gateway
