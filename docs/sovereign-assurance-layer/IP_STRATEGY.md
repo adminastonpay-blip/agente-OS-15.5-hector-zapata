@@ -497,3 +497,78 @@ The LOI should identify the participating legal entity, executive sponsor, busin
 When the gate is satisfied, Hito 7 must resume as a separately scoped engineering phase. It still requires a trusted synchronized Bitcoin Core mainnet node, independently authenticated checkpoint and chainwork/active-chain validation, integration of a pinned real OTS verification engine, and the corresponding adversarial/offline tests and security review. Hito 6 completion must not be used to imply that these Hito 7 requirements are already complete.
 
 No Hito 7 code, mainnet verification, deployment, production infrastructure change, or customer-data integration is authorized by this status update.
+
+
+## 16. AI Safety Alignment — relación con los principios de Stuart Russell
+
+**Status:** arquitectura alineada conceptualmente; no constituye una implementación completa de la teoría de Russell, una prueba formal de alineación, ni una certificación de seguridad.
+
+### 16.1 Marco conceptual y alcance de la afirmación
+
+La referencia principal es el enfoque de *beneficial machines* desarrollado por Stuart Russell: los sistemas deben perseguir objetivos compatibles con las preferencias humanas, reconocer que esas preferencias no son conocidas con certeza y permitir que la intervención humana siga siendo efectiva. En el planteamiento del *off-switch game*, la incertidumbre del agente sobre el objetivo humano puede hacer racional que acepte corrección o apagado en lugar de resistirse.
+
+ASTON adopta elementos arquitectónicos compatibles con esa orientación: autoridad humana explícita, límites de ejecución, capacidad externa de interrupción, trazabilidad y verificación independiente. La correspondencia es de diseño e intención. No se afirma que ASTON implemente el modelo matemático completo de Russell, que haya demostrado aprendizaje de preferencias humanas, ni que sus controles garanticen por sí solos un comportamiento beneficioso.
+
+### 16.2 Correspondencia entre principios y capacidades ASTON
+
+| Principio o problema de diseño | Capacidad ASTON relacionada | Qué aporta hoy / límite de la afirmación |
+|---|---|---|
+| Incertidumbre sobre las preferencias u objetivos humanos | Control Gate y políticas explícitas | Permiten evaluar acciones contra reglas y autoridad configuradas. No infieren ni aprenden automáticamente las preferencias humanas completas. |
+| Intervención, corrección y posibilidad de detener el sistema (*off-switch*) | SafetyInterlock, Kill Switch y rutas de bloqueo | Proporcionan un límite externo de ejecución si el control está fuera del dominio de autoridad del agente, protegido contra anulación y probado en el despliegue concreto. La mera existencia del componente no demuestra esas propiedades en todos los entornos. |
+| Aprobación y supervisión humanas | `REQUIRE_APPROVAL` y flujos de aprobación | Mantienen a una persona autorizada en el circuito para acciones definidas como sensibles. La eficacia depende de identidad, contexto suficiente, independencia del aprobador y ausencia de rutas alternativas que eludan la aprobación. |
+| Rendición de cuentas y reconstrucción de acciones | AUPC y ledger/evidencia | Vinculan acción, actor/autoridad, política, aprobación y referencias de evidencia mediante recibos verificables. La integridad del recibo no prueba que los datos de entrada fueran verdaderos, que la decisión fuera correcta o que el resultado fuera beneficioso. |
+| Robustez frente a dependencia de un proveedor | Arquitectura multi-cloud / neutralidad de proveedor | Puede reducir dependencia operativa y facilitar controles consistentes entre entornos. Es una decisión de resiliencia y gobernanza, no un principio específico ni una prueba de alineación de Russell. |
+
+**Evaluación cualitativa actual:** ASTON contiene mecanismos de control y supervisión que son compatibles con partes importantes del enfoque de Russell. La madurez demostrable debe evaluarse por capacidad, límites de confianza, pruebas adversariales y comportamiento en el entorno real; no por la cantidad de componentes nombrados.
+
+### 16.3 Brechas para una futura versión 2.0
+
+Las siguientes capacidades son propuestas de roadmap. No se consideran implementadas ni autorizadas por este documento.
+
+1. **Representación de incertidumbre calibrada.**
+   - No tratar el `confidence_score` autodeclarado por un LLM como probabilidad fiable de corrección.
+   - Registrar, cuando exista, señales de incertidumbre con procedencia y método: calibración por tarea/dominio, dispersión entre muestras o modelos, detección de fuera de distribución, calidad de recuperación y disponibilidad de evidencia.
+   - Separar incertidumbre epistémica, ambigüedad de instrucciones, insuficiencia de evidencia y riesgo de política; no colapsarlas en una única cifra sin semántica.
+   - Definir umbrales por riesgo y acción. Ante incertidumbre alta, evidencia insuficiente o señal no confiable, el comportamiento debe ser abstenerse, pedir aclaración o escalar a revisión humana; nunca ampliar permisos automáticamente.
+   - El SafetyInterlock debe consumir señales tipadas y verificables como entradas auxiliares de política, pero mantener autoridad de bloqueo independiente del modelo. El LLM no puede fijar, elevar ni anular su propio umbral de seguridad.
+
+2. **Trazabilidad estructurada de decisión e interpretabilidad operativa.**
+   - Extender el registro de acción para incluir identificador y versión del modelo, versión/configuración relevante, referencias o hashes de entradas permitidas, contexto de recuperación, herramientas invocadas, salida estructurada, señales de incertidumbre, regla/política aplicada, resultado de evaluación, aprobación humana y resultado de ejecución.
+   - Registrar referencias a evidencia y metadatos suficientes para reproducir una evaluación dentro de los límites de privacidad y retención; evitar copiar datos personales o secretos innecesarios al ledger.
+   - Proporcionar explicaciones operativas comprobables: qué regla se aplicó, qué evidencia fue considerada, qué control bloqueó o permitió la acción y quién autorizó la excepción.
+   - No exigir ni almacenar cadenas privadas de razonamiento (*chain-of-thought*) como supuesto requisito de interpretabilidad. Una traza estructurada, explicaciones acotadas y artefactos reproducibles son preferibles para auditoría y minimizan exposición de información sensible.
+
+3. **Preferencias humanas y autoridad explícita.**
+   - Definir cómo se expresan, versionan y resuelven preferencias, prioridades y conflictos entre usuarios, organización, contrato y política.
+   - Exigir una autoridad identificable para acciones sensibles y registrar delegación, vigencia, alcance y revocación.
+   - Cuando las preferencias sean ambiguas o contradictorias, no inferir silenciosamente una autorización: solicitar aclaración o escalar.
+
+4. **Pruebas del off-switch y de no-resistencia.**
+   - Probar que el agente no puede desactivar, eludir, retrasar indebidamente ni reconfigurar SafetyInterlock/Kill Switch.
+   - Verificar la detención de nuevas acciones, el tratamiento seguro de tareas en vuelo, la revocación de credenciales temporales y la persistencia del estado de bloqueo.
+   - Incluir pruebas adversariales de prompt injection, abuso de herramientas, escalada de privilegios, rutas alternativas, fallos de red y recuperación tras reinicio.
+   - Medir y documentar el comportamiento observado; no inferir seguridad únicamente a partir de una revisión de diseño.
+
+5. **Evaluación continua y gobernanza.**
+   - Establecer métricas y conjuntos de pruebas por dominio: tasa de abstención correcta, errores de autorización, acciones bloqueadas, anulaciones humanas, falsos bloqueos, fallos de detección de incertidumbre y divergencia entre versiones.
+   - Someter cambios de modelo, política y herramientas a revisión, pruebas de regresión y aprobación proporcional al riesgo.
+   - Mantener separación de funciones entre quien propone una acción, quien la aprueba y quien administra los controles críticos.
+
+### 16.4 Criterios de aceptación propuestos para 2.0
+
+La versión 2.0 no debe declararse alineada o segura por el mero hecho de añadir un campo `confidence_score` o un nuevo registro. Como mínimo, la evaluación futura deberá demostrar:
+
+- Señales de incertidumbre con semántica documentada, calibración medida en el dominio previsto y comportamiento seguro cuando falten o sean inválidas.
+- Política de abstención/escalamiento comprobada ante incertidumbre, ambigüedad y evidencia insuficiente.
+- SafetyInterlock y Kill Switch fuera del control efectivo del agente, con pruebas de no-elusión y recuperación segura.
+- Trazas de decisión estructuradas que permitan reconstruir actor, modelo, entradas referenciadas, herramientas, política, aprobación y resultado sin depender de razonamiento privado no verificable.
+- Pruebas adversariales, de aislamiento multi-tenant, de privacidad y de integridad del registro; resultados y límites publicados internamente con versiones reproducibles.
+- Revisión independiente de seguridad y autorización explícita del propietario antes de activar estas capacidades en producción.
+
+### 16.5 Estado y decisión de roadmap
+
+- Este apartado documenta alineación conceptual y brechas futuras; no cambia código, interfaces, políticas, modelos, secretos, infraestructura ni configuración de despliegue.
+- La incorporación de señales de incertidumbre, trazas extendidas, nuevos gates o experimentos con modelos queda **POSTERGADA para ASTON 2.0** y requiere un alcance técnico separado, evaluación de privacidad y autorización expresa.
+- **Hito 7 permanece PAUSADO** hasta que exista una LOI o compromiso escrito equivalente de Design Partner y el propietario autorice expresamente su reanudación. Este apartado no satisface ni modifica ese gate.
+- La fase comercial y las conversaciones con potenciales Design Partners continúan siendo la prioridad. No se presume aceptación de clientes, certificación, validación independiente ni despliegue de estas capacidades.
+
