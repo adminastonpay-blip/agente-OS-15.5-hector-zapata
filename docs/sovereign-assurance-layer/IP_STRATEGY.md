@@ -337,3 +337,61 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 - No deployment, production Worker/binding/secret change, R2 write, calendar submission, Bitcoin transaction, public release, repository visibility change, or license grant is part of this implementation.
 
 This adapter is proprietary ASTON OS source in the existing private repository. Its interfaces may later support a separable verifier, but no public SDK release, patent exclusivity, certification recognition, or third-party rights are claimed.
+
+
+### 14.5 Real OTS engine selection, supply-chain threat model and conformance vectors
+
+#### Candidate and integration boundary
+
+The preferred first candidate for Phase 2 is the upstream Python implementation split across:
+
+- `opentimestamps-client==0.8.0` (CLI entry point `ots`), source repository `opentimestamps/opentimestamps-client`.
+- `opentimestamps==0.5.0` (protocol/consensus-critical library), source repository `opentimestamps/python-opentimestamps`.
+
+The upstream client declares `LGPL-3.0-or-later`, requires Python >=3.11, and declares the protocol library dependency as `opentimestamps>=0.5.0,<0.6.0`. The CLI documentation states that proof verification requires a local Bitcoin Core node; a pruned node is supported. These are candidate versions for a controlled evaluation, not an approved production dependency or a claim that ASTON has integrated them.
+
+Preferred architecture: run the upstream `ots` verifier as a separate, unprivileged, operator-managed process in an isolated environment. ASTON invokes it through a narrow local adapter with a read-only proof input and a locally controlled Bitcoin Core RPC endpoint. Do not import LGPL Python modules into the proprietary Worker/runtime, vendor upstream source, or redistribute a combined proprietary binary without written legal review. Record the exact source commit, release artifact hashes, Python runtime, transitive dependency lock with hashes, SBOM, license texts, build provenance and vulnerability scan. The PyPI 0.8.0 artifacts surfaced no build provenance at the time of research; therefore independently rebuild from a reviewed source commit or obtain and verify stronger provenance before trust. The package release SHA-256 must be recorded from the actual downloaded artifact, not copied from an unverified mirror.
+
+The JavaScript client is not the preferred initial provider: the surfaced npm release is old (0.4.9, last published roughly six years ago) and also LGPL-3.0. The TypeScript upstream repository exists but currently has limited maturity/activity. Reconsider only after a fresh maintenance, security and conformance review. A Rust implementation may be evaluated as a future alternative, but no production choice is made here.
+
+#### OTS engine-specific threat model
+
+| Threat | Attack path / consequence | Required control and acceptance evidence |
+|---|---|---|
+| Malicious or compromised upstream release | Modified parser or package returns false attestations | Pin source commit and release artifact hashes; independently rebuild; verify signatures/provenance where available; SBOM, vulnerability scan and two-person dependency approval |
+| Parser memory/CPU exhaustion | Crafted proof triggers unbounded allocation, recursion or expensive operation chains | Run out-of-process with strict memory/CPU/time/file-size limits, no privileges, read-only filesystem and bounded IPC; malformed/oversized/deep-chain tests |
+| Parser differential / consensus bug | Different implementations interpret operation graph or attestation differently | Differentially verify the same corpus with pinned Python upstream and a second independent implementation; fail closed on disagreement |
+| Wrong input binding | Valid proof for a different file or digest is accepted | Compute SHA-256 over the complete canonical AUPC envelope locally; pass exact 32-byte digest; require engine to prove that exact commitment; test one-bit and cross-receipt substitutions |
+| Pending proof upgraded online | Verifier contacts an untrusted calendar and imports a malicious or unavailable path | Disable all egress at OS/container boundary; no calendar credentials; pending remains INDETERMINATE; only an independently obtained, re-verified completed proof can advance |
+| Remote RPC / SSRF / data exfiltration | Engine uses arbitrary endpoint or leaks receipt/proof metadata | Restrict RPC to operator-configured loopback Bitcoin Core; allowlist read-only methods; block DNS/egress; capture network syscalls/traffic in tests |
+| Bitcoin network or fork confusion | Proof is checked against testnet, stale fork, or attacker-selected chain | Verify chain name and genesis hash, trusted checkpoint hash/chainwork, active block hash and Merkle root, synchronized node and confirmation policy |
+| OTS engine output spoofing | Wrapper trusts textual CLI output or attacker-controlled JSON | Parse a documented machine-readable result only if the CLI provides one; otherwise use a minimal reviewed subprocess adapter with strict exit-code/stdout/stderr handling and independently re-check the Bitcoin header in ASTON; never infer VALID from a success string alone |
+| LGPL boundary / license contamination | Linking, modifying or redistributing LGPL code creates obligations | Keep upstream as a separately installed process; preserve notices/license and source offer obligations as applicable; legal review before distribution, modification, static/dynamic linking or bundling |
+
+#### Official upstream conformance corpus
+
+The initial upstream corpus is sourced from the official `opentimestamps/opentimestamps-client` repository at reviewed source commit `f3a9e92e4dcb89ed93396d71ec808b3290a438c4`. Preserve original files unchanged in a separately attributed test-fixture area only after license review; otherwise fetch them reproducibly in CI by exact commit and verify their Git blob SHA-1 plus a locally recorded SHA-256 before use.
+
+| Upstream vector | Upstream blob SHA-1 | Intended coverage |
+|---|---|---|
+| `examples/hello-world.txt.ots` + `examples/hello-world.txt` | proof `d8357eb50f9f26136a367bcc7e8365b2ddd7e0f5`; source `980a0d5f19a64b4b30a87d4206aade58726b60e3` | Completed Bitcoin attestation; the upstream README documents successful verification at block 358391 |
+| `examples/incomplete.txt.ots` | `f49cd3595c50ed52d8ffada5f8f84ceb18f4c1ca` | Pending proof requiring calendar assistance to obtain the Bitcoin path; in an offline test it must remain INDETERMINATE and must not initiate calendar access |
+| `examples/two-calendars.txt.ots` | `1f3522c102e084a901db4c4c3bbfdf7b6ff1f098` | Multiple pending attestations and operation-graph inspection; no assumption that a pending calendar is a Bitcoin attestation |
+| `examples/empty.ots` | `c4c3ea3e811a12490a95832e3974cc1b19942d57` | Historical completed proof / parser compatibility; bind to its exact documented target semantics before treating as a digest test vector |
+
+The corpus must be extended with deterministic derivatives (never overwrite upstream originals): truncated file, appended garbage, flipped commitment byte, altered operation argument, substituted Bitcoin header attestation, invalid Merkle root, wrong-network header, duplicated/contradictory attestations, and resource-exhaustion/depth-limit cases. Each derivative must have a recorded parent vector, transformation script, expected classification and SHA-256 digest. Include both completed and pending proof states.
+
+#### Phase 2 acceptance matrix
+
+1. Verify the official completed vector with a local Bitcoin Core node and independently confirm its block height/hash, Merkle root, active-chain membership and confirmation count.
+2. Verify the pending vector with egress disabled; expect INDETERMINATE and prove no DNS, calendar, explorer or external RPC access occurred.
+3. Verify the multi-calendar vector; pending calendar branches must not be mistaken for Bitcoin attestations.
+4. Verify exact AUPC envelope digest binding; mutate the receipt and proof independently and expect INVALID.
+5. Verify malformed and resource-exhaustion derivatives under enforced process limits; process crashes/timeouts are INDETERMINATE, not VALID.
+6. Verify wrong-network, wrong-genesis, stale-node, reorg, checkpoint rollback and insufficient-confirmation scenarios against a controlled local regtest fixture and a separately authenticated checkpoint.
+7. Differentially compare parsed operation graph and final attestations against a second implementation or upstream CLI; discrepancies fail closed pending review.
+8. Capture OS-level egress and process/file access; demonstrate that the verifier cannot access ASTON credentials, private keys, production endpoints or write to the repository.
+9. Pin exact provider release/source commit, artifact hashes, transitive dependencies and SBOM; complete LGPL legal review and security review.
+10. Only after all gates pass may the provider be wired into the adapter. Until then the injected OtsProofEngine remains an interface and Hito 6 Phase 2 is OPEN.
+
+No upstream binary, wheel, source code, test vector or license is added to the proprietary ASTON distribution by this documentation change. No dependency is installed, no package is redistributed, and no production/deployment configuration is changed.
