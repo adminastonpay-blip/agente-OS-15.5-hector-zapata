@@ -36,7 +36,12 @@ def parse_and_replay(info_path: Path, payload_path: Path):
     operations = []
     for raw in info.splitlines():
         line = raw.strip()
-        if not line or line.startswith("#") or line == "Timestamp:":
+        if (
+            not line
+            or line.startswith("#")
+            or line.startswith("File sha256 hash: ")
+            or line == "Timestamp:"
+        ):
             continue
         if line == "ripemd160":
             current = hashlib.new("ripemd160", current).digest()
