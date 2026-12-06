@@ -181,6 +181,14 @@ test("returns INDETERMINATE when a previously accepted checkpoint is no longer a
   assert.equal(result.reason, "checkpoint_rollback_detected");
 });
 
+test("rejects a policy that weakens the minimum Bitcoin synchronization threshold", async () => {
+  const { input } = await fixture();
+  input.policy.minimumVerificationProgress = 0.9;
+  const result = await verifyOtsBitcoinAnchor(input);
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "policy_invalid");
+});
+
 test("returns INDETERMINATE while Bitcoin Core is still synchronizing", async () => {
   const { input } = await fixture(undefined, bitcoin({
     blocks: 115, headers: 116, initialblockdownload: true,
