@@ -136,7 +136,7 @@ test("fails closed for expired bundle", async () => {
   const { bundle, options, evidencePackage } = await fixture();
   const expired = {
     ...bundle,
-    payload: { ...bundle.payload, expires_at: "2026-12-06T00:00:00.000Z" },
+    payload: { ...bundle.payload, expires_at: "2026-12-06T11:00:00.000Z" },
   };
   const result = await verifyAupcEvidencePackageWithTrustBundle(evidencePackage, expired, options);
   assert.equal(result.verification, "INDETERMINATE");
