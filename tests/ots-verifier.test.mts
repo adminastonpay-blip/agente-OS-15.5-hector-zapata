@@ -113,7 +113,7 @@ test("returns VALID only for a digest-bound OTS anchor in the active chain at po
   let aupcVerificationInput: {
     receipt: unknown;
     receiptDigestSha256: string;
-    timestampUpperBound: string;
+    bitcoinBlockTime: string;
     anchorBlockHeight: number;
     anchorBlockHash: string;
   } | null = null;
@@ -127,11 +127,11 @@ test("returns VALID only for a digest-bound OTS anchor in the active chain at po
   assert.equal(result.reason, "ots_anchor_confirmed");
   assert.equal(result.evidence.confirmations_observed, 6);
   assert.equal(result.evidence.anchor_block_hash, anchorHash);
-  assert.equal(result.evidence.timestamp_semantics, "upper_bound");
+  assert.equal(result.evidence.timestamp_semantics, "bitcoin_header_time_estimate");
   assert.equal(result.evidence.anchor_block_time_unix, 1796500000);
   assert.equal(result.evidence.aupc_signature_verified, true);
   assert.equal(aupcVerificationInput?.receiptDigestSha256, input.receiptDigestSha256);
-  assert.equal(aupcVerificationInput?.timestampUpperBound, new Date(1796500000 * 1000).toISOString());
+  assert.equal(aupcVerificationInput?.bitcoinBlockTime, new Date(1796500000 * 1000).toISOString());
   assert.equal(result.nextState.checkpointHeight, checkpoint.height);
 });
 
