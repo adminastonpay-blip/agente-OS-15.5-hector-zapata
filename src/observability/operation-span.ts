@@ -4,6 +4,11 @@ import type { RequestSpanEnv, TraceContext } from "./request-span";
 export type OperationName = "d1.health_probe" | "audit.chain_verify" | "audit.external_anchor_verify";
 export type OperationOutcome = "success" | "error" | "unavailable";
 
+const OPERATIONS: ReadonlySet<string> = new Set([
+  "d1.health_probe", "audit.chain_verify", "audit.external_anchor_verify",
+]);
+const OUTCOMES: ReadonlySet<string> = new Set(["success", "error", "unavailable"]);
+
 export interface OperationSpanResult<T> {
   value: T;
   spanId: string;
@@ -65,9 +70,10 @@ function emitOperationSpan(
 }
 
 /**
- * Wrap one internal dependency operation in a child span. The operation name is
- * a closed enum; identity, tenant, request data, SQL, and exception text are
- * never emitted. Telemetry failure never changes the operation result.
+ * Wrap one internal dependency operation in a child span. Runtime guards keep
+ * JavaScript callers and unsafe casts inside the same bounded label vocabulary.
+ * Identity, tenant, request data, SQL, and exception text are never emitted.
+ * Telemetry failure never changes the operation result.
  */
 export async function withOperationSpan<T>(
   context: TraceContext,
@@ -76,6 +82,10 @@ export async function withOperationSpan<T>(
   run: () => Promise<T>,
   classify: (value: T) => OperationOutcome,
 ): Promise<OperationSpanResult<T>> {
+  if (typeof operation !== "string" || !OPERATIONS.has(operation)) {
+    throw new TypeError("invalid_operation_name");
+  }
+
   const spanId = randomHex(8);
   const startedAt = new Date().toISOString();
   const started = performance.now();
@@ -83,7 +93,11 @@ export async function withOperationSpan<T>(
 
   try {
     const value = await run();
-    outcome = classify(value);
+    const classified: unknown = classify(value);
+    if (typeof classified !== "string" || !OUTCOMES.has(classified)) {
+      throw new TypeError("invalid_operation_outcome");
+    }
+    outcome = classified as OperationOutcome;
     return { value, spanId };
   } catch (error) {
     outcome = "error";
