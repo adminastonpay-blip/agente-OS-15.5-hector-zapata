@@ -394,3 +394,21 @@ The corpus must be extended with deterministic derivatives (never overwrite upst
 10. Only after all gates pass may the provider be wired into the adapter. Until then the injected OtsProofEngine remains an interface and Hito 6 Phase 2 is OPEN.
 
 No upstream binary, wheel, source code, test vector or license is added to the proprietary ASTON distribution by this documentation change. No dependency is installed, no package is redistributed, and no production/deployment configuration is changed.
+
+
+### 14.6 Public Bitcoin header cross-check and Bitcoin Core regtest contract — Hito 6 evidence boundary
+
+The official-source build and offline corpus workflow adds a separate evidence step for the two complete upstream vectors (hello-world.txt.ots and empty.ots). It replays the operations emitted by the pinned OTS parser from the exact payload SHA-256, downloads each 80-byte header independently from Blockstream Esplora and mempool.space, and checks:
+
+- both explorers agree on the block hash and raw 80-byte header for the attested height;
+- double-SHA-256(header), in Bitcoin display byte order, equals the explorer's block hash;
+- the header proof of work satisfies its compact nBits target;
+- the Merkle root computed by replaying the OTS commitment path matches the Merkle root in the header, accounting for Bitcoin's internal/display byte order;
+- both explorers report the block in their best/active chain; the report records both observed tip heights and derived confirmation counts;
+- a one-byte mutation to an OTS commitment operation no longer reaches the expected Merkle root.
+
+This is a public-data cross-check, not independent full-node validation. It relies on the two explorers for current active-chain membership and tip data, and does not validate every ancestor, accumulated chainwork, consensus state, or a regulator-authenticated checkpoint. The report records source URLs, retrieval time, header bytes, block hash, Merkle root, proof-of-work result and confirmations. Do not describe this as ots verify against a local mainnet node.
+
+A separate Bitcoin Core regtest integration test exercises the actual loopback JSON-RPC reader and adapter contract against a locally started Bitcoin Core process. It mines a disposable regtest chain, verifies an injected test OTS-engine attestation against an active block, rejects a mutated proof at the engine boundary, invalidates the anchor block, mines a replacement branch, and rejects the stale branch's Merkle root. The OTS engine in this test is deliberately a deterministic test double; this validates RPC integration, active-chain lookup, reorganization handling and fail-closed adapter behavior, not OTS cryptography or mainnet.
+
+**Evidence status:** implementation and workflow are proposed in the current Hito 6 verification PR. Until the corresponding workflow completes and its JSON evidence is reviewed, no block hash, confirmation count, or pass result is claimed here. Even after the public-header and regtest checks pass, independent mainnet consensus verification using a trusted Bitcoin Core node remains a separately documented Hito 7 requirement.
