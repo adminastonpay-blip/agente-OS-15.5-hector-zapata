@@ -9,38 +9,58 @@ import { createLocalBitcoinCoreReader, sha256Hex, verifyOtsBitcoinAnchor, type O
 
 const rpcUser = "aston-regtest";
 const rpcPassword = "temporary-regtest-only-password";
-const endpoint = "http://127.0.0.1:18443/";
+const nodeEndpoint = "http://127.0.0.1:18443/";
+const walletEndpoint = nodeEndpoint + "wallet/aston-regtest";
 const authorization = "Basic " + Buffer.from(rpcUser + ":" + rpcPassword).toString("base64");
 const dataDir = await mkdtemp(join(tmpdir(), "aston-ots-regtest-"));
 const child = spawn("bitcoind", [
-  "-regtest=1", "-server=1", "-daemon=0", "-listen=0", "-discover=0",
+  "-chain=regtest", "-server=1", "-daemon=0", "-listen=0", "-discover=0",
   "-dnsseed=0", "-upnp=0", "-natpmp=0", "-maxconnections=0",
   "-datadir=" + dataDir, "-rpcbind=127.0.0.1", "-rpcallowip=127.0.0.1",
   "-rpcuser=" + rpcUser, "-rpcpassword=" + rpcPassword, "-fallbackfee=0.0002",
 ], { stdio: "ignore" });
 
-async function rpc<T>(method: string, params: unknown[] = []): Promise<T> {
+async function rpc<T>(method: string, params: unknown[] = [], endpoint = nodeEndpoint): Promise<T> {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: { authorization, "content-type": "application/json" },
     body: JSON.stringify({ jsonrpc: "1.0", id: "aston-regtest", method, params }),
   });
-  const payload = await response.json() as { result: T; error: unknown };
-  if (!response.ok || payload.error) throw new Error("regtest RPC failed: " + method);
-  return payload.result;
+  const raw = await response.text();
+  let payload: { result?: T; error?: { code?: number; message?: string } | null };
+  try {
+    payload = JSON.parse(raw) as typeof payload;
+  } catch {
+    throw new Error(`Bitcoin Core RPC ${method} returned HTTP ${response.status} with non-JSON body: ${raw.slice(0, 1000)}`);
+  }
+  if (!response.ok || payload.error) {
+    const code = payload.error?.code ?? "none";
+    const message = payload.error?.message ?? "no JSON-RPC error message";
+    throw new Error(`Bitcoin Core RPC ${method} failed (HTTP ${response.status}, RPC code ${code}): ${message}`);
+  }
+  return payload.result as T;
 }
-const reader = createLocalBitcoinCoreReader({ endpoint, authorization });
+const reader = createLocalBitcoinCoreReader({ endpoint: nodeEndpoint, authorization });
 try {
   let ready = false;
   for (let i = 0; i < 60; i++) {
     if (child.exitCode !== null) throw new Error("bitcoind exited with " + child.exitCode);
-    try { await reader.getBlockchainInfo(); ready = true; break; }
-    catch { await delay(500); }
+    try {
+      const info = await reader.getBlockchainInfo();
+      if (info.chain !== "regtest") throw new Error(`Bitcoin Core started on unexpected chain: ${info.chain}`);
+      ready = true;
+      break;
+    } catch (error) {
+      if (error instanceof Error && error.message.includes("unexpected chain")) throw error;
+      await delay(500);
+    }
   }
   assert.equal(ready, true, "Bitcoin Core regtest RPC did not become ready");
   await rpc("createwallet", ["aston-regtest"]);
-  const address = await rpc<string>("getnewaddress", ["aston-regtest"]);
-  await rpc("generatetoaddress", [110, address]);
+  const address = await rpc<string>("getnewaddress", [], walletEndpoint);
+  const decoded = await rpc<{ isvalid: boolean; iswitness?: boolean }>("validateaddress", [address]);
+  assert.equal(decoded.isvalid, true, "Bitcoin Core returned an invalid mining address");
+  await rpc("generatetoaddress", [110, address], walletEndpoint);
 
   const genesisHash = await reader.getBlockHash(0);
   const checkpointHeight = 1;
@@ -75,7 +95,7 @@ try {
   if (altered.verification === "INVALID") assert.equal(altered.reason, "proof_digest_mismatch");
 
   await rpc("invalidateblock", [anchorHash]);
-  await rpc("generatetoaddress", [12, address]);
+  await rpc("generatetoaddress", [12, address], walletEndpoint);
   const replacementHash = await reader.getBlockHash(anchorHeight);
   const replacementHeader = await reader.getBlockHeader(replacementHash);
   assert.notEqual(replacementHash, anchorHash);
@@ -85,7 +105,8 @@ try {
   if (staleAnchor.verification === "INVALID") assert.equal(staleAnchor.reason, "ots_merkle_root_mismatch");
 
   const report = {
-    network: "regtest", rpc: "127.0.0.1:18443", mined_initial_height: 110,
+    network: "regtest", bitcoin_core_chain: (await reader.getBlockchainInfo()).chain,
+    rpc: "127.0.0.1:18443", mining_address_valid: decoded.isvalid, mined_initial_height: 110,
     checkpoint_height: checkpointHeight, anchor_height: anchorHeight,
     initial_anchor_hash: anchorHash, initial_anchor_merkle_root: anchorHeader.merkleroot,
     active_chain_contract: valid.verification, altered_proof_contract: altered.verification,
