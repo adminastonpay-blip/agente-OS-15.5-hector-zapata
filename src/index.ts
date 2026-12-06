@@ -15,7 +15,6 @@ import { MissionTokenVerifier, hashRecoveryMission } from "./core/mission-token"
 import { isAllowedRecoveryOrigin } from "./security/recovery-guard";
 import { ReplayGuard } from "./core/replay-guard";
 import { AupcReceiptStore } from "./do/aupc-receipt-store";
-import { SovereignKeyRegistry } from "./do/sovereign-key-registry";
 import {
   VOICE_PROFILES,
   TTS_MODELS,
@@ -59,7 +58,6 @@ export {
   SafetyInterlock,
   ReplayGuard,
   AupcReceiptStore,
-  SovereignKeyRegistry,
   RecoveryWorkflow,
 };
 
