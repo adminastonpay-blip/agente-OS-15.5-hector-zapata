@@ -418,7 +418,7 @@ export async function verifyOtsBitcoinAnchor(
 
     const confirmations = chain.blocks - (attestation.blockHeight as number) + 1;
     if (confirmations < 1) return indeterminate("bitcoin_anchor_not_active", evidence);
-    const anchorEvidence = {
+    const anchorEvidence: OtsBitcoinVerificationEvidence = {
       ...evidence,
       bitcoin_network: chain.chain,
       anchor_block_height: attestation.blockHeight as number,
@@ -428,6 +428,7 @@ export async function verifyOtsBitcoinAnchor(
       confirmations_observed: confirmations,
       anchor_block_time_unix: activeHeader.time,
       timestamp_semantics: "upper_bound",
+      aupc_signature_verified: null,
     };
     if (confirmations >= input.policy.requiredConfirmations) {
       let aupcStatus: AupcReceiptVerificationStatus;
