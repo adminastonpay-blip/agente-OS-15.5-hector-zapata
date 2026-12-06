@@ -91,9 +91,6 @@ class_name = "ReplayGuard"
 name = "AUPC_RECEIPTS"
 class_name = "AupcReceiptStore"
 
-[[previews.durable_objects.bindings]]
-name = "AUPC_KEY_REGISTRY"
-class_name = "SovereignKeyRegistry"
 
 [[previews.vectorize]]
 binding = "VECTORIZE"
@@ -136,9 +133,6 @@ class_name = "ReplayGuard"
 name = "AUPC_RECEIPTS"
 class_name = "AupcReceiptStore"
 
-[[durable_objects.bindings]]
-name = "AUPC_KEY_REGISTRY"
-class_name = "SovereignKeyRegistry"
 
 # —— Declarative DO class lifecycle (replaces [[migrations]]) ——
 [exports.SessionMemory]
@@ -177,9 +171,6 @@ storage = "sqlite"
 type = "durable-object"
 storage = "sqlite"
 
-[exports.SovereignKeyRegistry]
-type = "durable-object"
-storage = "sqlite"
 
 [vars]
 AI_GATEWAY_ID = "sovereign-gateway"
