@@ -91,6 +91,9 @@ export interface OtsBitcoinAntiRollbackState {
   checkpointHeight: number;
   checkpointHash: string;
   checkpointChainwork: string;
+  activeTipHeight: number;
+  activeTipHash: string;
+  activeTipChainwork: string;
 }
 
 export type AupcReceiptVerificationStatus = "VALID" | "INVALID" | "INDETERMINATE";
@@ -160,6 +163,7 @@ export type OtsBitcoinVerificationResult =
         "bitcoin_node_unsynchronized" | "bitcoin_network_mismatch" | "policy_invalid" | "aupc_signature_unavailable" |
         "aupc_signature_indeterminate" | "checkpoint_unavailable" |
         "checkpoint_mismatch" | "anti_rollback_state_invalid" | "checkpoint_rollback_detected" |
+        "bitcoin_tip_rollback_detected" |
         "bitcoin_anchor_not_active" | "bitcoin_confirmations_insufficient";
       evidence?: Partial<OtsBitcoinVerificationEvidence>;
     };
@@ -234,7 +238,9 @@ function invalid(
 function validAntiRollbackState(value: OtsBitcoinAntiRollbackState): boolean {
   return !!value && ["main", "test", "signet", "regtest"].includes(value.network) &&
     Number.isSafeInteger(value.checkpointHeight) && value.checkpointHeight >= 0 &&
-    HEX_32.test(value.checkpointHash) && HEX_32.test(value.checkpointChainwork);
+    HEX_32.test(value.checkpointHash) && HEX_32.test(value.checkpointChainwork) &&
+    Number.isSafeInteger(value.activeTipHeight) && value.activeTipHeight >= 0 &&
+    HEX_32.test(value.activeTipHash) && HEX_32.test(value.activeTipChainwork);
 }
 
 function compareChainwork(left: string, right: string): number {
@@ -367,22 +373,37 @@ export async function verifyOtsBitcoinAnchor(
 
   if (input.antiRollbackState) {
     try {
-      const priorActiveHash = await input.bitcoin.getBlockHash(input.antiRollbackState.checkpointHeight);
-      if (priorActiveHash !== input.antiRollbackState.checkpointHash) {
+      const priorCheckpointHash = await input.bitcoin.getBlockHash(input.antiRollbackState.checkpointHeight);
+      if (priorCheckpointHash !== input.antiRollbackState.checkpointHash) {
         return indeterminate("checkpoint_rollback_detected", evidence);
       }
-      const priorHeader = await input.bitcoin.getBlockHeader(input.antiRollbackState.checkpointHash);
-      const workOrder = compareChainwork(
+      const priorCheckpointHeader = await input.bitcoin.getBlockHeader(input.antiRollbackState.checkpointHash);
+      const checkpointWorkOrder = compareChainwork(
         input.trustedCheckpoint.chainwork,
         input.antiRollbackState.checkpointChainwork,
       );
-      if (priorHeader.chainwork !== input.antiRollbackState.checkpointChainwork ||
-          (input.trustedCheckpoint.height === input.antiRollbackState.checkpointHeight && workOrder !== 0) ||
-          (input.trustedCheckpoint.height > input.antiRollbackState.checkpointHeight && workOrder <= 0)) {
+      if (priorCheckpointHeader.chainwork !== input.antiRollbackState.checkpointChainwork ||
+          (input.trustedCheckpoint.height === input.antiRollbackState.checkpointHeight && checkpointWorkOrder !== 0) ||
+          (input.trustedCheckpoint.height > input.antiRollbackState.checkpointHeight && checkpointWorkOrder <= 0)) {
         return indeterminate("checkpoint_rollback_detected", evidence);
       }
+
+      if (chain.blocks < input.antiRollbackState.activeTipHeight) {
+        return indeterminate("bitcoin_tip_rollback_detected", evidence);
+      }
+      const priorTipHash = await input.bitcoin.getBlockHash(input.antiRollbackState.activeTipHeight);
+      if (priorTipHash !== input.antiRollbackState.activeTipHash) {
+        return indeterminate("bitcoin_tip_rollback_detected", evidence);
+      }
+      const priorTipHeader = await input.bitcoin.getBlockHeader(input.antiRollbackState.activeTipHash);
+      const tipWorkOrder = compareChainwork(chain.chainwork, input.antiRollbackState.activeTipChainwork);
+      if (priorTipHeader.chainwork !== input.antiRollbackState.activeTipChainwork ||
+          (chain.blocks === input.antiRollbackState.activeTipHeight && tipWorkOrder !== 0) ||
+          (chain.blocks > input.antiRollbackState.activeTipHeight && tipWorkOrder <= 0)) {
+        return indeterminate("bitcoin_tip_rollback_detected", evidence);
+      }
     } catch {
-      return indeterminate("checkpoint_rollback_detected", evidence);
+      return indeterminate("bitcoin_tip_rollback_detected", evidence);
     }
   }
 
@@ -458,6 +479,9 @@ export async function verifyOtsBitcoinAnchor(
           checkpointHeight: input.trustedCheckpoint.height,
           checkpointHash: input.trustedCheckpoint.blockHash,
           checkpointChainwork: input.trustedCheckpoint.chainwork,
+          activeTipHeight: chain.blocks,
+          activeTipHash: chain.bestblockhash,
+          activeTipChainwork: chain.chainwork,
         },
       };
     }
