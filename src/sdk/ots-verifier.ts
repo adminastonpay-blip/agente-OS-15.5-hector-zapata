@@ -59,7 +59,7 @@ export interface BitcoinCoreBlockHeader {
   height: number;
   merkleroot: string;
   chainwork: string;
-  /** Consensus header time; an upper bound, not an exact creation time. */
+  /** Consensus header time; approximate and not an exact wall-clock creation time. */
   time: number;
 }
 
@@ -101,8 +101,8 @@ export type AupcReceiptVerificationStatus = "VALID" | "INVALID" | "INDETERMINATE
 export type AupcReceiptVerifier = (input: {
   receipt: unknown;
   receiptDigestSha256: string;
-  /** Bitcoin block time is used conservatively as an existence upper bound. */
-  timestampUpperBound: string;
+  /** Bitcoin header time is approximate; it is not an exact wall-clock creation time. */
+  bitcoinBlockTime: string;
   anchorBlockHeight: number;
   anchorBlockHash: string;
 }) => Promise<AupcReceiptVerificationStatus>;
@@ -130,7 +130,7 @@ export interface OtsBitcoinVerificationEvidence {
   bitcoin_network: string | null;
   anchor_block_height: number | null;
   anchor_block_time_unix: number | null;
-  timestamp_semantics: "upper_bound" | null;
+  timestamp_semantics: "bitcoin_header_time_estimate" | null;
   aupc_signature_verified: boolean | null;
   anchor_block_hash: string | null;
   active_tip_height: number | null;
@@ -453,7 +453,7 @@ export async function verifyOtsBitcoinAnchor(
       active_tip_chainwork: chain.chainwork,
       confirmations_observed: confirmations,
       anchor_block_time_unix: activeHeader.time,
-      timestamp_semantics: "upper_bound",
+      timestamp_semantics: "bitcoin_header_time_estimate",
       aupc_signature_verified: null,
     };
     if (confirmations >= input.policy.requiredConfirmations) {
@@ -462,7 +462,7 @@ export async function verifyOtsBitcoinAnchor(
         aupcStatus = await input.verifyAupcReceipt({
           receipt: input.receipt,
           receiptDigestSha256: computedReceiptDigest,
-          timestampUpperBound: new Date(activeHeader.time * 1000).toISOString(),
+          bitcoinBlockTime: new Date(activeHeader.time * 1000).toISOString(),
           anchorBlockHeight: attestation.blockHeight as number,
           anchorBlockHash: activeBlockHash,
         });
