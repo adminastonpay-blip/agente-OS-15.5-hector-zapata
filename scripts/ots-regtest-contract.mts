@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -40,7 +40,15 @@ async function rpc<T>(method: string, params: unknown[] = [], endpoint = nodeEnd
   if (!response.ok || payload.error) {
     const code = payload.error?.code ?? "none";
     const message = payload.error?.message ?? "no JSON-RPC error message";
-    throw new Error(`Bitcoin Core RPC ${method} failed (HTTP ${response.status}, RPC code ${code}): ${message}` + (method === "generatetoaddress" ? `\\nBitcoin Core stderr:\\n${bitcoinStderr}` : ""));
+    let nodeLog = "";
+    if (method === "generatetoaddress") {
+      try {
+        nodeLog = (await readFile(join(dataDir, "regtest", "debug.log"), "utf8")).split("\\n").slice(-160).join("\\n");
+      } catch (logError) {
+        nodeLog = "debug.log unavailable: " + String(logError);
+      }
+    }
+    throw new Error(`Bitcoin Core RPC ${method} failed (HTTP ${response.status}, RPC code ${code}): ${message}\\nBitcoin Core debug.log tail:\\n${nodeLog}\\nBitcoin Core stderr:\\n${bitcoinStderr}`);
   }
   return payload.result as T;
 }
