@@ -18,9 +18,9 @@ concurrency:
 
 jobs:
   dependency-and-sbom:
-    name: Dependency audit and SPDX SBOM
+    name: Dependency audit, SPDX SBOM, and Worker bundle
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -42,23 +42,37 @@ jobs:
       - name: Validate SBOM structure and license metadata
         run: node scripts/verify-sbom.mjs aston-sbom.spdx.json
 
+      - name: Build Worker bundle without deploying
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx wrangler deploy --dry-run --outdir aston-worker-bundle
+          test -n "$(find aston-worker-bundle -type f -print -quit)"
+          (
+            cd aston-worker-bundle
+            find . -type f -print0 | sort -z | xargs -0 sha256sum
+          ) > aston-worker-bundle.sha256
+          test -s aston-worker-bundle.sha256
+
       - name: Calculate SBOM digest
         run: sha256sum aston-sbom.spdx.json | tee aston-sbom.spdx.json.sha256
 
-      - name: Upload SBOM evidence
+      - name: Upload SBOM and Worker bundle evidence
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: aston-sbom-${{ github.sha }}
+          name: aston-build-evidence-${{ github.sha }}
           path: |
             aston-sbom.spdx.json
             aston-sbom.spdx.json.sha256
+            aston-worker-bundle/
+            aston-worker-bundle.sha256
           if-no-files-found: error
           retention-days: 30
 
   # Separate trusted attester job: never place attestation steps in the build job.
-  # This first tranche attests the SBOM and checksum artifacts, not a Worker release.
+  # Attests SBOM and the exact Worker bundle emitted by Wrangler's dry-run build.
   slsa-provenance:
-    name: Signed SLSA provenance for SBOM evidence
+    name: Signed SLSA provenance for SBOM and Worker bundle evidence
     needs: [dependency-and-sbom]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     permissions:
