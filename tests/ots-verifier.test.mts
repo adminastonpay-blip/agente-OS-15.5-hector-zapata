@@ -100,7 +100,10 @@ async function fixture(
         requiredConfirmations: 6,
       },
       otsProofEngine: async ({ expectedDigest }: { expectedDigest: Uint8Array }) => {
-        assert.deepEqual(expectedDigest, digestBytes);
+        assert.deepEqual(
+          expectedDigest,
+          Uint8Array.from(receiptDigestSha256.match(/../g)!.map((byte) => Number.parseInt(byte, 16))),
+        );
         return inspection;
       },
       ...extra,
