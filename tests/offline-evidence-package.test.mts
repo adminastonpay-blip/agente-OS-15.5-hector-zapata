@@ -169,6 +169,21 @@ test("rejects tampered receipt, bundle, or timestamp proof via manifest digests"
   assert.equal(proofResult.verification, "INVALID");
 });
 
+
+test("rejects a forged detached manifest signature", async () => {
+  const { packageData, options } = await fixture();
+  const forged = {
+    ...packageData,
+    manifest_signature: {
+      ...packageData.manifest_signature,
+      signature: "A".repeat(86),
+    },
+  };
+  const result = await verifyOfflineEvidencePackage(forged, options);
+  assert.equal(result.verification, "INVALID");
+  assert.equal(result.reason, "offline_manifest_signature_invalid");
+});
+
 test("rejects registry rollback and same-version equivocation", async () => {
   const { packageData, options } = await fixture();
   const olderState: OfflineAntiRollbackState = {
@@ -205,7 +220,7 @@ test("rejects a substituted or unpinned root", async () => {
     verifyRootSignature: async () => false,
   });
   assert.equal(result.verification, "INVALID");
-  assert.equal(result.reason, "bundle_root_signature_invalid");
+  assert.equal(result.reason, "offline_manifest_signature_invalid");
 });
 
 test("returns INDETERMINATE when local timestamp proof verifier cannot validate", async () => {
