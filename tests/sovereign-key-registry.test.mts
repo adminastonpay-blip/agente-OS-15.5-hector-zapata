@@ -67,11 +67,11 @@ async function event(
   return base;
 }
 async function post(registry: SovereignKeyRegistry, path: string, body: unknown) {
-  return registry.fetch("https://registry.test" + path, {
+  return registry.fetch(new Request("https://registry.test" + path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
-  });
+  }));
 }
 
 test("appends key lifecycle events and projects ordinary revocation separately", async () => {
