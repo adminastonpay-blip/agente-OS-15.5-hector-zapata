@@ -18,7 +18,7 @@ async function sha(value: string): Promise<string> {
 class MemorySql {
   rows: any[] = [];
   exec(query: string, ...args: any[]) {
-    if (query.startsWith("SELECT version, event_json")) {
+    if (query.startsWith("SELECT version, registry_id")) {
       return { toArray: () => [...this.rows].sort((a,b) => a.version-b.version) };
     }
     if (query.startsWith("INSERT INTO aupc_registry_events")) {
