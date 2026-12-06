@@ -52,9 +52,13 @@ function bitcoin(overrides: {
       if (height === checkpoint.height) return overrides.checkpointHash ?? checkpoint.blockHash;
       if (height === 90) return overrides.priorCheckpointHash ?? hex("9");
       if (height === 110) return overrides.anchorHash ?? anchorHash;
+      if (height === (overrides.blocks ?? 115)) return hex("e");
       throw new Error("unknown test height");
     },
     getBlockHeader: async (hash) => {
+      if (hash === hex("e")) return {
+        hash, height: overrides.blocks ?? 115, merkleroot: hex("6"), chainwork: hex("f"),
+      };
       if (hash === checkpoint.blockHash) return {
         hash, height: checkpoint.height, merkleroot: hex("8"), chainwork: checkpoint.chainwork,
       };
