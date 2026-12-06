@@ -127,9 +127,9 @@ jobs:
           expected-source: github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata
           expected-branch: main
           trusted-builders: |
-            https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/.github/workflows/supply-chain-assurance.yml@refs/heads/main
+            https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/.github/workflows/supply-chain-assurance.yml
           builder: |
-            https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/.github/workflows/supply-chain-assurance.yml@refs/heads/main=sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
+            https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/.github/workflows/supply-chain-assurance.yml=sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
           signer: |
             sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
           require-signatures: true
