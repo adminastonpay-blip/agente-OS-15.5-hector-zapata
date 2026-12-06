@@ -21,7 +21,7 @@ export default {
     try {
       const id = env.AUPC_KEY_REGISTRY.idFromName("aston-aupc-sovereign-registry-v1");
       const stub = env.AUPC_KEY_REGISTRY.get(id);
-      return await stub.fetch(new Request("https://aston-aupc-registry.internal" + url.pathname, request));
+      return await stub.fetch(request);
     } catch {
       return Response.json({ ok: false, error: "registry_unavailable" }, { status: 503 });
     }
