@@ -1,0 +1,13 @@
+name = "aston-miniflare-aupc-key-registry-test"
+main = "tests/miniflare/sovereign-key-registry-worker.ts"
+compatibility_date = "2026-11-03"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "AUPC_KEY_REGISTRY"
+class_name = "SovereignKeyRegistry"
+
+[exports.SovereignKeyRegistry]
+type = "durable-object"
+storage = "sqlite"
