@@ -43,6 +43,10 @@ interface RegistryEvent {
 
 interface StoredEvent {
   version: number;
+  registry_id: string;
+  issuer_id: string;
+  key_id: string;
+  event_type: EventType;
   event_json: string;
   event_hash: string;
   previous_event_hash: string | null;
@@ -95,7 +99,8 @@ function containsPrivateMaterial(value: unknown): boolean {
 }
 
 function validEvent(value: unknown): value is RegistryEvent {
-  if (!isRecord(value) || containsPrivateMaterial(value)) return false;
+  if (!isRecord(value) || containsPrivateMaterial(value) ||
+      Object.keys(value).some((key) => !["schema_version", "event_id", "registry_id", "issuer_id", "key_id", "event_type", "version", "previous_event_hash", "effective_at", "recorded_at", "actor", "approval", "reason_code", "public_key", "event_hash"].includes(key))) return false;
   const e = value as unknown as RegistryEvent;
   if (e.schema_version !== "1.0.0" ||
       typeof e.event_id !== "string" || !ID.test(e.event_id) ||
@@ -107,9 +112,11 @@ function validEvent(value: unknown): value is RegistryEvent {
       !(e.previous_event_hash === null || (typeof e.previous_event_hash === "string" && DIGEST.test(e.previous_event_hash))) ||
       typeof e.effective_at !== "string" || !Number.isFinite(Date.parse(e.effective_at)) ||
       typeof e.recorded_at !== "string" || !Number.isFinite(Date.parse(e.recorded_at)) ||
-      !isRecord(e.actor) || typeof e.actor.actor_id !== "string" || !ID.test(e.actor.actor_id) ||
+      !isRecord(e.actor) || Object.keys(e.actor).some((key) => !["actor_id", "role"].includes(key)) ||
+      typeof e.actor.actor_id !== "string" || !ID.test(e.actor.actor_id) ||
       typeof e.actor.role !== "string" || !ID.test(e.actor.role) ||
-      !isRecord(e.approval) || typeof e.approval.approver_id !== "string" ||
+      !isRecord(e.approval) || Object.keys(e.approval).some((key) => !["approver_id", "reference", "command_digest"].includes(key)) ||
+      typeof e.approval.approver_id !== "string" ||
       !ID.test(e.approval.approver_id) || typeof e.approval.reference !== "string" ||
       !ID.test(e.approval.reference) || typeof e.approval.command_digest !== "string" ||
       !DIGEST.test(e.approval.command_digest) ||
@@ -118,6 +125,7 @@ function validEvent(value: unknown): value is RegistryEvent {
 
   if (e.event_type === "KEY_REGISTERED") {
     if (!isRecord(e.public_key) ||
+        Object.keys(e.public_key).some((key) => !["algorithm", "public_key_raw_b64url", "fingerprint_sha256"].includes(key)) ||
         e.public_key.algorithm !== "Ed25519" ||
         typeof e.public_key.public_key_raw_b64url !== "string" ||
         !B64URL_32.test(e.public_key.public_key_raw_b64url) ||
@@ -227,7 +235,7 @@ export class SovereignKeyRegistry {
 
   private async readHistory(): Promise<RegistryEvent[]> {
     const rows = this.sql.exec(
-      "SELECT version, event_json, event_hash, previous_event_hash, recorded_at FROM aupc_registry_events ORDER BY version ASC"
+      "SELECT version, registry_id, issuer_id, key_id, event_type, event_json, event_hash, previous_event_hash, recorded_at FROM aupc_registry_events ORDER BY version ASC"
     ).toArray() as unknown as StoredEvent[];
     const events: RegistryEvent[] = [];
     for (let index = 0; index < rows.length; index++) {
@@ -235,7 +243,9 @@ export class SovereignKeyRegistry {
       const event = JSON.parse(row.event_json) as RegistryEvent;
       const { event_hash: storedHash, ...unsignedEvent } = event;
       if (row.version !== index + 1 || event.version !== row.version ||
-          storedHash !== row.event_hash ||
+          row.registry_id !== event.registry_id || row.issuer_id !== event.issuer_id ||
+          row.key_id !== event.key_id || row.event_type !== event.event_type ||
+          !validEvent(event) || storedHash !== row.event_hash ||
           (index === 0 ? row.previous_event_hash !== null : row.previous_event_hash !== rows[index - 1].event_hash) ||
           event.previous_event_hash !== row.previous_event_hash ||
           await sha256(canonical(unsignedEvent)) !== row.event_hash) {
@@ -272,6 +282,13 @@ export class SovereignKeyRegistry {
         if (!validateTransition(history, body)) {
           return Response.json({ ok: false, error: "registry_key_transition_invalid" }, { status: 409 });
         }
+        if (body.event_type === "KEY_REGISTERED") {
+          const encoded = body.public_key!.public_key_raw_b64url.replace(/-/g, "+").replace(/_/g, "/");
+          const raw = Uint8Array.from(atob(encoded + "=".repeat((4 - (encoded.length % 4)) % 4)), (char) => char.charCodeAt(0));
+          if (raw.length !== 32 || await sha256("Ed25519\\n" + body.public_key!.public_key_raw_b64url) !== body.public_key!.fingerprint_sha256) {
+            return Response.json({ ok: false, error: "registry_public_key_fingerprint_invalid" }, { status: 400 });
+          }
+        }
         const eventHash = await sha256(canonical(body));
         const persisted = { ...body, event_hash: eventHash };
         this.sql.exec(
@@ -282,7 +299,7 @@ export class SovereignKeyRegistry {
           body.version, body.event_id, body.registry_id, body.issuer_id, body.key_id,
           body.event_type, body.previous_event_hash, eventHash, body.recorded_at, canonical(persisted),
         );
-        // Re-read and replay after insert; malformed transitions fail closed.
+        // Re-read the persisted hash chain after the append.
         await this.readHistory();
         return Response.json({ ok: true, version: body.version, event_hash: eventHash }, { status: 201 });
       } catch {
@@ -297,7 +314,7 @@ export class SovereignKeyRegistry {
         return Response.json({ ok: false, error: "invalid_key_lookup" }, { status: 400 });
       }
       try {
-        const history = this.readHistory();
+        const history = await this.readHistory();
         const key = project(history, body.key_id);
         if (!key) return Response.json({ ok: false, error: "key_unknown" }, { status: 404 });
         const last = history[history.length - 1];
