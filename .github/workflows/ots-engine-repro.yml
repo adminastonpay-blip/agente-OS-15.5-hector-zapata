@@ -39,7 +39,9 @@ jobs:
 
           python -m venv .venv-runtime
           python -m venv .venv-audit
-          .venv-audit/bin/python -m pip install --disable-pip-version-check \
+          .venv-audit/bin/python -m pip install --disable-pip-version-check --upgrade \
+            pip==26.2 \
+            setuptools==84.1.0 \
             cyclonedx-bom==4.1.0 \
             pip-audit==2.7.3
           .venv-build/bin/python -m pip check
@@ -77,6 +79,8 @@ jobs:
           set -euo pipefail
           .venv-runtime/bin/python -m pip install --no-deps dist/opentimestamps-0.5.0-py3-none-any.whl
           .venv-runtime/bin/python -m pip install dist/opentimestamps_client-0.8.0-py3-none-any.whl
+          # Keep the captured runtime environment free of vulnerable bootstrap tooling.
+          .venv-runtime/bin/python -m pip install --upgrade pip==26.2 setuptools==84.1.0
           .venv-runtime/bin/python -m pip check
           .venv-runtime/bin/python -m pip freeze --all | sort > runtime-freeze.txt
           .venv-runtime/bin/ots --version
