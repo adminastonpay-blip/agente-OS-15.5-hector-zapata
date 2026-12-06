@@ -19,10 +19,18 @@ export interface OfflineEvidenceManifest {
   timestamp_proof_sha256: string;
 }
 
+export interface OfflineManifestSignature {
+  key_id: string;
+  algorithm: "Ed25519";
+  signature_encoding: "base64url";
+  signature: string;
+}
+
 export interface OfflineEvidencePackage {
   schema: "aston.aupc.offline-evidence-package";
   schema_version: "1.0.0";
   manifest: OfflineEvidenceManifest;
+  manifest_signature: OfflineManifestSignature | null;
   trust_bundle: AupcTrustBundle;
   evidence_package: {
     schema_version: "1.0.0";
@@ -71,6 +79,10 @@ async function digestJson(value: unknown): Promise<string> {
   return sha256Hex(canonicalizeJson(value));
 }
 
+export function offlineManifestSigningMessage(manifest: OfflineEvidenceManifest): Uint8Array {
+  return new TextEncoder().encode("ASTON_AUPC_OFFLINE_PACKAGE_MANIFEST_V1\\n" + canonicalizeJson(manifest));
+}
+
 /** Build a deterministic, self-describing folder payload for USB/offline transfer. */
 export async function createOfflineEvidencePackage(input: {
   trustBundle: AupcTrustBundle;
@@ -96,6 +108,7 @@ export async function createOfflineEvidencePackage(input: {
       receipt_sha256: await digestJson(input.receipt),
       timestamp_proof_sha256: await digestJson(input.timestampProof),
     },
+    manifest_signature: null,
     trust_bundle: input.trustBundle,
     evidence_package: evidencePackage,
   };
@@ -112,6 +125,7 @@ export async function verifyOfflineEvidencePackage(
 ): Promise<OfflineEvidenceVerification> {
   if (!isRecord(input) || input.schema !== "aston.aupc.offline-evidence-package" ||
       input.schema_version !== "1.0.0" || !isRecord(input.manifest) ||
+      !(input.manifest_signature === null || isRecord(input.manifest_signature)) ||
       !isRecord(input.trust_bundle) || !isRecord(input.evidence_package)) {
     return { verification: "INVALID", stage: "package", reason: "offline_package_malformed" };
   }
@@ -144,6 +158,30 @@ export async function verifyOfflineEvidencePackage(
   }
 
   const bundle = input.trust_bundle as unknown as AupcTrustBundle;
+  const manifestSignature = input.manifest_signature;
+  if (!isRecord(manifestSignature) ||
+      typeof manifestSignature.key_id !== "string" ||
+      manifestSignature.algorithm !== "Ed25519" ||
+      manifestSignature.signature_encoding !== "base64url" ||
+      typeof manifestSignature.signature !== "string" ||
+      !/^[A-Za-z0-9_-]{80,100}$/.test(manifestSignature.signature) ||
+      !isRecord(bundle.root_signature) ||
+      manifestSignature.key_id !== bundle.root_signature.key_id) {
+    return { verification: "INVALID", stage: "package", reason: "offline_manifest_signature_missing_or_invalid" };
+  }
+  try {
+    const validManifestSignature = await options.verifyRootSignature({
+      keyId: manifestSignature.key_id,
+      message: offlineManifestSigningMessage(manifest as unknown as OfflineEvidenceManifest),
+      signature: manifestSignature.signature,
+    });
+    if (!validManifestSignature) {
+      return { verification: "INVALID", stage: "package", reason: "offline_manifest_signature_invalid" };
+    }
+  } catch {
+    return { verification: "INDETERMINATE", stage: "package", reason: "offline_manifest_signature_verifier_unavailable" };
+  }
+
   const payload = bundle.payload;
   const state = options.antiRollbackState;
   if (!isRecord(payload) || !Number.isSafeInteger(payload.registry_version) ||
