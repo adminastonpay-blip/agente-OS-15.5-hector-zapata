@@ -101,3 +101,38 @@ test("unavailable dependencies are distinguished from errors", async () => {
   assert.equal(span.outcome, "unavailable");
   assert.equal(span.result_code, 0);
 });
+
+
+test("runtime-invalid outcome is rejected and never becomes a telemetry dimension", async () => {
+  const captured = await capture(async () => {
+    await assert.rejects(
+      withOperationSpan(
+        trace, {}, "d1.health_probe",
+        async () => 1,
+        (() => "tenant-secret-label") as any,
+      ),
+      /invalid_operation_outcome/,
+    );
+  });
+  assert.equal(captured.logs.length, 1);
+  const span = JSON.parse(captured.logs[0]);
+  assert.equal(span.outcome, "error");
+  assert.equal(span.operation, "d1.health_probe");
+  assert.ok(!captured.logs[0].includes("tenant-secret-label"));
+});
+
+test("runtime-invalid operation is rejected before dependency execution or telemetry", async () => {
+  let executed = false;
+  const captured = await capture(async () => {
+    await assert.rejects(
+      withOperationSpan(
+        trace, {}, "tenant-secret-operation" as any,
+        async () => { executed = true; return 1; },
+        () => "success",
+      ),
+      /invalid_operation_name/,
+    );
+  });
+  assert.equal(executed, false);
+  assert.equal(captured.logs.length, 0);
+});
