@@ -91,6 +91,7 @@ class_name = "ReplayGuard"
 name = "AUPC_RECEIPTS"
 class_name = "AupcReceiptStore"
 
+
 [[previews.vectorize]]
 binding = "VECTORIZE"
 index_name = "aston-rag-staging-index"
@@ -132,6 +133,7 @@ class_name = "ReplayGuard"
 name = "AUPC_RECEIPTS"
 class_name = "AupcReceiptStore"
 
+
 # —— Declarative DO class lifecycle (replaces [[migrations]]) ——
 [exports.SessionMemory]
 type = "durable-object"
@@ -168,6 +170,7 @@ storage = "sqlite"
 [exports.AupcReceiptStore]
 type = "durable-object"
 storage = "sqlite"
+
 
 [vars]
 AI_GATEWAY_ID = "sovereign-gateway"

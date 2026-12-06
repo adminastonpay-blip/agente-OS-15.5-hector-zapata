@@ -1,0 +1,16 @@
+# Dedicated internal AUPC trust-registry service.
+# Deploy separately only after review and explicit operational approval.
+# No workers.dev endpoint or public route is configured.
+name = "aston-aupc-key-registry"
+main = "src/registry-worker.ts"
+compatibility_date = "2026-11-03"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "AUPC_KEY_REGISTRY"
+class_name = "SovereignKeyRegistry"
+
+[exports.SovereignKeyRegistry]
+type = "durable-object"
+storage = "sqlite"

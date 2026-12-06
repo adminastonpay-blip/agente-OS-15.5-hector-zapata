@@ -124,12 +124,43 @@ test("returns INDETERMINATE for an unknown signing key", async () => {
   assert.equal(result.reason, "key_unknown");
 });
 
-test("rejects a key revoked before the independently timestamped receipt", async () => {
+test("ordinary revocation preserves receipts timestamped before revoked_at", async () => {
   const { resolver, publicKey } = await fixture();
   const revoked = {
     ...publicKey,
     status: "revoked" as const,
     revoked_at: "2026-12-04T12:02:00.000Z",
+    compromise_effective_at: null,
+  };
+  const result = await verifyAupcReceipt(receiptId, {
+    ...resolver,
+    getPublicKey: async () => revoked,
+  }, tenantId);
+  assert.equal(result.verification, "VALID");
+});
+
+test("ordinary revocation rejects receipts at or after revoked_at", async () => {
+  const { resolver, publicKey } = await fixture();
+  const revoked = {
+    ...publicKey,
+    status: "revoked" as const,
+    revoked_at: timestampAt,
+    compromise_effective_at: null,
+  };
+  const result = await verifyAupcReceipt(receiptId, {
+    ...resolver,
+    getPublicKey: async () => revoked,
+  }, tenantId);
+  assert.equal(result.verification, "INVALID");
+  assert.equal(result.reason, "key_revoked_before_timestamp");
+});
+
+test("compromise boundary is independent from later ordinary revocation", async () => {
+  const { resolver, publicKey } = await fixture();
+  const revoked = {
+    ...publicKey,
+    status: "revoked" as const,
+    revoked_at: "2026-12-04T12:05:00.000Z",
     compromise_effective_at: "2026-12-04T12:00:30.000Z",
   };
   const result = await verifyAupcReceipt(receiptId, {
@@ -140,9 +171,9 @@ test("rejects a key revoked before the independently timestamped receipt", async
   assert.equal(result.reason, "key_revoked_before_timestamp");
 });
 
-test("does not guess when revocation timing is ambiguous", async () => {
+test("does not guess when a revoked key has no effective revocation time", async () => {
   const { resolver, publicKey } = await fixture();
-  const revoked = { ...publicKey, status: "revoked" as const, revoked_at: timestampAt };
+  const revoked = { ...publicKey, status: "revoked" as const, revoked_at: null };
   const result = await verifyAupcReceipt(receiptId, {
     ...resolver,
     getPublicKey: async () => revoked,
