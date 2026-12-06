@@ -84,7 +84,7 @@ jobs:
       - name: Generate SBOM and audit runtime dependencies
         run: |
           set -euo pipefail
-          .venv-audit/bin/cyclonedx-py requirements runtime-freeze.txt --output-format JSON --output-file sbom.cdx.json
+          .venv-audit/bin/cyclonedx-py requirements runtime-freeze.txt --output-format JSON -o sbom.cdx.json
           .venv-audit/bin/pip-audit --strict -r runtime-freeze.txt
 
       - name: Inspect all four official vectors without network access
