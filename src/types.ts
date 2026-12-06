@@ -15,8 +15,6 @@ export interface Env {
   REPLAY_GUARD?: DurableObjectNamespace;
   /** Tenant-partitioned immutable AUPC receipt store; absence fails issuance closed. */
   AUPC_RECEIPTS?: DurableObjectNamespace;
-  /** Isolated SQLite-backed append-only public-key lifecycle registry. */
-  AUPC_KEY_REGISTRY?: DurableObjectNamespace;
   /** Cloudflare Workflow binding used only by the authenticated Recovery entrypoint. */
   RECOVERY_WORKFLOW?: {
     create(options: { id?: string; params: MissionParams }): Promise<{ id: string }>;
