@@ -7,7 +7,7 @@
 [![OpenSSF Best Practices — assessment in progress](https://www.bestpractices.dev/projects/16840/badge)](https://www.bestpractices.dev/projects/16840)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/badge)](https://scorecard.dev/viewer/?uri=github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata)
 
-> SLSA Build L3 is not claimed: authenticated provenance for a named release artifact has not yet been independently verified. The Best Practices assessment is registered (project ID 16840) and remains in progress; neither badge implies certification or a security guarantee.
+**SLSA provenance:** the main-branch Worker bundle and SPDX SBOM evidence passed independent verification under the workflow's configured SLSA provenance spec 1.2, level 2 policy. See [Supply Chain Assurance run #225](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/47634233082). This is not a claim of complete SLSA Build L3 achievement, product security certification, or a general security guarantee. The OpenSSF Best Practices assessment remains in progress.
 
 ## Características
 
