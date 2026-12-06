@@ -1,4 +1,10 @@
 import {
+  verifyAupcTrustBundle as verifyTrustBundle,
+  type AupcTrustBundle,
+  type TrustBundleVerification,
+  type TrustBundleVerificationOptions,
+} from "../core/aupc-trust-bundle";
+import {
   verifyAupcReceipt,
   type AupcPublicKeyRecord,
   type AupcReceiptRecord,
@@ -104,4 +110,93 @@ export async function verifyAupcEvidencePackage(
   };
 
   return verifyAupcReceipt(receiptId, resolver, options.expectedTenantId);
+}
+
+
+/**
+ * Regulator-owned, offline trust-bundle verification configuration.
+ * The root verifier MUST use a root pinned out-of-band (for example, an
+ * offline regulator key store). minimumRegistryVersion and the optional
+ * predecessor digest MUST come from regulator-controlled local state.
+ */
+export interface IndependentTrustBundleOptions extends Omit<
+  TrustBundleVerificationOptions,
+  "verifyRootSignature"
+> {
+  verifyRootSignature: TrustBundleVerificationOptions["verifyRootSignature"];
+  verifyTimestampProof(input: {
+    receipt: AttestationEnvelope;
+    proof: unknown;
+  }): Promise<AupcTrustedTimestamp | null>;
+}
+
+/** Public SDK entry point; no network, ASTON endpoint, or implicit key bootstrap. */
+export async function verifyAupcTrustBundle(
+  input: unknown,
+  options: TrustBundleVerificationOptions,
+): Promise<TrustBundleVerification> {
+  return verifyTrustBundle(input, options);
+}
+
+export type IndependentBundleEvidenceResult =
+  | {
+      verification: "INVALID" | "INDETERMINATE";
+      stage: "trust_bundle";
+      reason: string;
+      trust_bundle: TrustBundleVerification;
+    }
+  | {
+      verification: AupcVerificationResult["verification"];
+      stage: "receipt";
+      trust_bundle: { verification: "VALID"; payload: import("../core/aupc-trust-bundle").AupcTrustBundlePayload };
+      receipt: AupcVerificationResult;
+    };
+
+/**
+ * Verify a receipt using only a caller-supplied Trust Bundle and local
+ * cryptographic/time providers. The bundle is the complete key-status
+ * snapshot; no registry resolver or ASTON network connection is used.
+ *
+ * Callers should persist the accepted registry_version and payload_digest
+ * outside this function and pass them back as minimumRegistryVersion and
+ * expectedPreviousBundleDigest on subsequent verifications to prevent rollback.
+ */
+export async function verifyAupcEvidencePackageWithTrustBundle(
+  input: unknown,
+  bundle: AupcTrustBundle | unknown,
+  options: IndependentTrustBundleOptions,
+  verificationOptions: IndependentVerificationOptions = {},
+): Promise<IndependentBundleEvidenceResult> {
+  const trustBundle = await verifyAupcTrustBundle(bundle, {
+    expectedRegistryId: options.expectedRegistryId,
+    expectedIssuerId: options.expectedIssuerId,
+    minimumRegistryVersion: options.minimumRegistryVersion,
+    ...(options.expectedPreviousBundleDigest !== undefined
+      ? { expectedPreviousBundleDigest: options.expectedPreviousBundleDigest }
+      : {}),
+    ...(options.now !== undefined ? { now: options.now } : {}),
+    verifyRootSignature: options.verifyRootSignature,
+  });
+
+  if (trustBundle.verification !== "VALID") {
+    return {
+      verification: trustBundle.verification,
+      stage: "trust_bundle",
+      reason: trustBundle.reason,
+      trust_bundle: trustBundle,
+    };
+  }
+
+  const localTrust: IndependentTrustProvider = {
+    resolvePublicKey: async (keyId) =>
+      trustBundle.payload.keys.find((key) => key.key_id === keyId) ?? null,
+    verifyTimestampProof: options.verifyTimestampProof,
+  };
+  const receipt = await verifyAupcEvidencePackage(input, localTrust, verificationOptions);
+  return {
+    verification: receipt.verification,
+    stage: "receipt",
+    trust_bundle: trustBundle,
+    receipt,
+  };
 }
