@@ -175,7 +175,7 @@ test("rejects a forged detached manifest signature", async () => {
   const forged = {
     ...packageData,
     manifest_signature: {
-      ...packageData.manifest_signature,
+      ...(packageData.manifest_signature ?? {}),
       signature: "A".repeat(86),
     },
   };
