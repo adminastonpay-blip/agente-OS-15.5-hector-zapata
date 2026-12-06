@@ -152,15 +152,21 @@ export async function verifyOfflineEvidencePackage(
     return { verification: "INVALID", stage: "package", reason: "offline_evidence_malformed" };
   }
 
-  const [bundleDigest, receiptDigest, timestampDigest] = await Promise.all([
-    digestJson(input.trust_bundle),
-    digestJson(evidence.receipt),
-    digestJson(evidence.timestamp_proof),
-  ]);
-  if (bundleDigest !== manifest.trust_bundle_sha256 ||
-      receiptDigest !== manifest.receipt_sha256 ||
-      timestampDigest !== manifest.timestamp_proof_sha256) {
-    return { verification: "INVALID", stage: "package", reason: "offline_manifest_digest_mismatch" };
+  let bundleDigest: string;
+  try {
+    const [bundleHash, receiptHash, timestampHash] = await Promise.all([
+      digestJson(input.trust_bundle),
+      digestJson(evidence.receipt),
+      digestJson(evidence.timestamp_proof),
+    ]);
+    bundleDigest = bundleHash;
+    if (bundleHash !== manifest.trust_bundle_sha256 ||
+        receiptHash !== manifest.receipt_sha256 ||
+        timestampHash !== manifest.timestamp_proof_sha256) {
+      return { verification: "INVALID", stage: "package", reason: "offline_manifest_digest_mismatch" };
+    }
+  } catch {
+    return { verification: "INVALID", stage: "package", reason: "offline_package_non_canonical_data" };
   }
 
   const bundle = input.trust_bundle as unknown as AupcTrustBundle;
