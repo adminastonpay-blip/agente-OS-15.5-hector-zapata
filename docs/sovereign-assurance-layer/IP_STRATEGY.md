@@ -290,7 +290,10 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 
 ### 14.1 Trust boundaries and responsibilities
 
-- The adapter receives the `.ots` proof bytes and the SHA-256 digest of the canonical complete signed AUPC envelope. It passes both to an explicitly supplied `OtsProofEngine`.
+- The adapter receives the `.ots` proof bytes and the complete signed AUPC envelope. It canonicalizes the envelope and recomputes its SHA-256 digest locally; a separately supplied digest must match exactly before the proof is inspected.
+- Before returning `VALID`, the adapter requires an explicit independent AUPC verifier callback bound to the same envelope and digest. That callback must validate the Ed25519 signature, independently trusted Trust Bundle/root, signing-key lifecycle and anti-rollback context. `INVALID` or unavailable/ambiguous AUPC trust can never be bypassed by a valid Bitcoin anchor.
+- The AUPC verifier receives the Bitcoin header time as a conservative existence upper bound (the receipt existed no later than that block time), not as an exact creation timestamp. The result evidence labels this semantics explicitly.
+- The adapter passes the digest to an explicitly supplied `OtsProofEngine`.
 - The OTS engine is a separate, regulator-selected and version-pinned dependency. It must parse the binary proof, recompute and compare the embedded file-hash commitment, execute the complete OTS operation graph, validate Bitcoin attestations, and operate without calendar, explorer, DNS, or other network access. The adapter does not treat a caller-supplied `verified: true` field as proof.
 - The adapter independently reads Bitcoin Core chain status, genesis hash, active-chain block hash, block header Merkle root, and chainwork through a read-only `BitcoinCoreReader`.
 - The supplied checkpoint and confirmation policy must be provisioned/authenticated outside the evidence package. This module validates their shape and consistency; it does not authenticate checkpoint signatures or policy signatures.
@@ -298,7 +301,7 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 
 ### 14.2 Security invariants
 
-- `VALID` requires a cryptographically verified OTS proof bound to the exact receipt digest, a matching Bitcoin Merkle root in the active local chain, a healthy synchronized node, a matching genesis/network and trusted checkpoint, no detected checkpoint rollback, and the policy's minimum confirmation depth.
+- `VALID` requires all of: local recomputation of the complete signed receipt digest; independent AUPC signature/Trust Bundle/key-lifecycle verification; a cryptographically verified OTS proof bound to that exact digest; a matching Bitcoin Merkle root in the active local chain; a healthy synchronized node; a matching genesis/network and trusted checkpoint; no detected checkpoint rollback; and the policy's minimum confirmation depth.
 - `INVALID` is reserved for demonstrated proof/digest/cryptographic/Merkle inconsistencies or malformed evidence.
 - `INDETERMINATE` is mandatory for pending proofs, unavailable verifier/RPC, wrong or unsynchronized node context, checkpoint uncertainty, rollback, inactive/reorganized anchors, or insufficient confirmations.
 - The default minimum node synchronization progress is 0.9999 unless the approved policy supplies a stricter value. The confirmation threshold is mandatory policy input; six confirmations remains a proposed initial profile, not a universal constant or deterministic finality.
@@ -309,7 +312,8 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 
 | Threat | Required mitigation / result |
 |---|---|
-| Receipt substituted after stamping | Recompute the complete-envelope digest and require the OTS engine to match it; `INVALID` on mismatch |
+| Receipt substituted after stamping | Recompute the complete-envelope digest, compare it with the supplied digest and require the OTS engine to match it; `INVALID` on mismatch |
+| Invalid or untrusted AUPC signature/key lifecycle | Require an independent AUPC verifier bound to the exact receipt and Trust Bundle; `INVALID` or `INDETERMINATE`, never `VALID` |
 | Malformed, truncated, or oversized proof | Strict parser in the pinned OTS engine, 8 MiB adapter limit; `INVALID` |
 | Fake OTS result or compromised parser | Pin and review the OTS engine/version, preserve its provenance/SBOM, test against official vectors, independently review the integration; no `VALID` claim until this provider is integrated and validated |
 | Pending calendar receipt presented as anchored | Require a Bitcoin attestation; `INDETERMINATE` |
@@ -321,7 +325,7 @@ The Hito 6 adapter is introduced in `src/sdk/ots-verifier.ts`. It is a local ver
 | RPC SSRF or accidental remote node | Loopback-only RPC endpoint validation, read-only method allowlist, redirect refusal |
 | Confirmation threshold weakened by evidence issuer | Require regulator-local versioned policy input; never read threshold from the receipt or proof |
 | External network dependency or calendar leakage | OTS engine must run offline; adapter has no calendar/explorer client; OS egress denial and network-capture tests remain release gates |
-| False time precision claim | Report the block/confirmation evidence only; do not equate block time with exact creation time or deterministic finality |
+| False time precision claim | Treat the Bitcoin header time only as a conservative existence upper bound; never report it as exact creation time or deterministic finality |
 
 ### 14.4 Current implementation status and release gates
 
