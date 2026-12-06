@@ -43,12 +43,12 @@ async function rpc<T>(method: string, params: unknown[] = [], endpoint = nodeEnd
     let nodeLog = "";
     if (method === "generatetoaddress") {
       try {
-        nodeLog = (await readFile(join(dataDir, "regtest", "debug.log"), "utf8")).split("\\n").slice(-160).join("\\n");
+        nodeLog = (await readFile(join(dataDir, "regtest", "debug.log"), "utf8")).split("\n").slice(-160).join("\n");
       } catch (logError) {
         nodeLog = "debug.log unavailable: " + String(logError);
       }
     }
-    throw new Error(`Bitcoin Core RPC ${method} failed (HTTP ${response.status}, RPC code ${code}): ${message}\\nBitcoin Core debug.log tail:\\n${nodeLog}\\nBitcoin Core stderr:\\n${bitcoinStderr}`);
+    throw new Error(`Bitcoin Core RPC ${method} failed (HTTP ${response.status}, RPC code ${code}): ${message}\nBitcoin Core debug.log tail:\n${nodeLog}\nBitcoin Core stderr:\n${bitcoinStderr}`);
   }
   return payload.result as T;
 }
