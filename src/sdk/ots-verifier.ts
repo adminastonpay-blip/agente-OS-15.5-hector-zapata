@@ -432,9 +432,10 @@ export function createLocalBitcoinCoreReader(options: BitcoinCoreRpcOptions): Bi
   if (options.authorization && /[\r\n]/.test(options.authorization)) {
     throw new TypeError("bitcoin_rpc_authorization_invalid");
   }
-  const requestFetch = options.fetchImpl ??
+  const configuredFetch = options.fetchImpl ??
     ((globalThis as unknown as { fetch?: BitcoinCoreRpcOptions["fetchImpl"] }).fetch);
-  if (!requestFetch) throw new TypeError("bitcoin_rpc_fetch_unavailable");
+  if (!configuredFetch) throw new TypeError("bitcoin_rpc_fetch_unavailable");
+  const requestFetch = configuredFetch;
 
   async function rpc<T>(method: string, params: unknown[] = []): Promise<T> {
     const headers: Record<string, string> = { "content-type": "application/json" };
