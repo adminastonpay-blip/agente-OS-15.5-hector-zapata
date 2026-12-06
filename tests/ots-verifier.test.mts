@@ -110,6 +110,11 @@ async function fixture(
 
 test("returns VALID only for a digest-bound OTS anchor in the active chain at policy depth", async () => {
   const { input } = await fixture();
+  let aupcVerificationInput: Parameters<NonNullable<typeof input.verifyAupcReceipt>>[0] | null = null;
+  input.verifyAupcReceipt = async (value) => {
+    aupcVerificationInput = value;
+    return "VALID";
+  };
   const result = await verifyOtsBitcoinAnchor(input);
   assert.equal(result.verification, "VALID");
   if (result.verification !== "VALID") return;
@@ -118,6 +123,9 @@ test("returns VALID only for a digest-bound OTS anchor in the active chain at po
   assert.equal(result.evidence.anchor_block_hash, anchorHash);
   assert.equal(result.evidence.timestamp_semantics, "upper_bound");
   assert.equal(result.evidence.anchor_block_time_unix, 1796500000);
+  assert.equal(result.evidence.aupc_signature_verified, true);
+  assert.equal(aupcVerificationInput?.receiptDigestSha256, input.receiptDigestSha256);
+  assert.equal(aupcVerificationInput?.timestampUpperBound, new Date(1796500000 * 1000).toISOString());
   assert.equal(result.nextState.checkpointHeight, checkpoint.height);
 });
 
@@ -247,7 +255,7 @@ test("returns INDETERMINATE when Bitcoin Core returns an inconsistent active-cha
     ...bitcoin(),
     getBlockHash: async (height) => height === 110 ? hex("5") : bitcoin().getBlockHash(height),
     getBlockHeader: async (hash) => hash === hex("5")
-      ? { hash: hex("4"), height: 110, merkleroot: anchorMerkleRoot, chainwork: hex("c") }
+      ? { hash: hex("4"), height: 110, merkleroot: anchorMerkleRoot, chainwork: hex("c"), time: 1796500000 }
       : bitcoin().getBlockHeader(hash),
   };
   const { input } = await fixture(undefined, inconsistentNode);
