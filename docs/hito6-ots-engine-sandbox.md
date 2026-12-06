@@ -89,6 +89,13 @@ No se acepta un wheel de PyPI como única raíz de confianza. Procedimiento prop
 
 ## 8. Estado real y limitaciones
 
-La documentación upstream y los cuatro fixtures fueron inspeccionados mediante GitHub. El entorno de ejecución interactivo de esta sesión no pudo resolver github.com; la alternativa es ejecutar la reconstrucción reproducible en un runner efímero de GitHub Actions, desde los commits fijados. Por tanto, **no se ha clonado el repositorio en el sandbox, no se ha compilado el paquete, no se han calculado hashes SHA-256 de artefactos, no se ha generado SBOM y no se han ejecutado los vectores con Bitcoin Core**. Los blob IDs SHA-1 registrados en IP_STRATEGY.md identifican objetos Git, pero no sustituyen los hashes SHA-256 del contenido crudo.
+La documentación upstream y los cuatro fixtures fueron inspeccionados mediante GitHub. El entorno de ejecución interactivo de esta sesión no pudo resolver github.com; la alternativa es ejecutar la reconstrucción reproducible en un runner efímero de GitHub Actions, desde los commits fijados. Por tanto, **no se ha clonado el repositorio en el sandbox interactivo ni se ha ejecutado todavía el nuevo workflow; por tanto aún no hay resultados de build, hashes SHA-256 de artefactos, SBOM ni resultados de inspección de vectores. El workflow ejecuta parsing/inspección offline (`ots info`), no verificación Bitcoin end-to-end. Tampoco se han ejecutado los vectores con Bitcoin Core**. Los blob IDs SHA-1 registrados en IP_STRATEGY.md identifican objetos Git, pero no sustituyen los hashes SHA-256 del contenido crudo.
 
 Este documento es un diseño y plan verificable, no evidencia de implementación. Hito 6 Fase 2 permanece ABIERTO hasta que todos los gates anteriores tengan artefactos de prueba reproducibles.
+
+
+## 9. Automatización reproducible añadida
+
+El workflow `.github/workflows/ots-engine-repro.yml` usa un runner efímero Ubuntu 24.04 y Python 3.11. Clona y fija los commits oficiales del cliente 0.8.0 y de la biblioteca 0.5.0, construye ambos wheels desde fuente, calcula SHA-256, captura la resolución de dependencias, genera CycloneDX SBOM, ejecuta pip-audit y analiza los cuatro vectores con `ots info`. `strace` comprueba que la inspección de los archivos no invoca syscalls de red.
+
+Este workflow es una primera automatización de cadena de suministro y parsing offline. No equivale a la verificación criptográfica de los anclajes Bitcoin: `ots info` muestra/parsea la estructura del proof pero no acredita la inclusión en la cadena activa. La verificación de los vectores completos contra Bitcoin Core local sigue siendo un gate separado. El workflow no usa credenciales ASTON ni realiza despliegues.
