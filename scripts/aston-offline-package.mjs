@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-import { readFile, writeFile, mkdir, rename, access } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename, access, stat } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   createOfflineEvidencePackage,
+  offlineManifestSigningMessage,
   verifyOfflineEvidencePackage,
 } from "../src/sdk/offline-evidence-package.ts";
 
@@ -24,13 +25,15 @@ function argsOf(argv) {
 }
 
 function required(args, key) {
-  if (typeof args[key] !== "string" || !args[key].trim()) throw new Error(`missing_--${key}`);
+  if (typeof args[key] !== "string" || !args[key].trim()) throw new Error("missing_--" + key);
   return args[key];
 }
 
 async function readJson(path, maxBytes = MAX_INPUT_BYTES) {
-  const bytes = await readFile(resolve(path));
-  if (bytes.byteLength > maxBytes) throw new Error("input_size_limit_exceeded");
+  const target = resolve(path);
+  const metadata = await stat(target);
+  if (metadata.size > maxBytes) throw new Error("input_size_limit_exceeded");
+  const bytes = await readFile(target);
   return JSON.parse(bytes.toString("utf8"));
 }
 
@@ -49,7 +52,7 @@ async function writeNewImmutable(path, content) {
 async function writeStateAtomically(path, state) {
   const target = resolve(path);
   await mkdir(dirname(target), { recursive: true });
-  const temporary = `${target}.tmp-${process.pid}`;
+  const temporary = target + ".tmp-" + process.pid;
   await writeFile(temporary, JSON.stringify(state, null, 2) + "\n", { flag: "wx", mode: 0o600 });
   await rename(temporary, target);
 }
@@ -66,14 +69,35 @@ async function exportPackage(args) {
   const output = JSON.stringify(pack, null, 2) + "\n";
   if (Buffer.byteLength(output, "utf8") > MAX_PACKAGE_BYTES) throw new Error("package_size_limit_exceeded");
   await writeNewImmutable(required(args, "out"), output);
+  const signingMessage = offlineManifestSigningMessage(pack.manifest);
   process.stdout.write(JSON.stringify({
-    result: "EXPORTED",
+    result: "EXPORTED_UNSIGNED_STAGING_PACKAGE",
     output: resolve(args.out),
     schema: pack.schema,
-    trust_bundle_sha256: pack.manifest.trust_bundle_sha256,
-    receipt_sha256: pack.manifest.receipt_sha256,
-    timestamp_proof_sha256: pack.manifest.timestamp_proof_sha256,
+    manifest: pack.manifest,
+    manifest_signing_message_b64url: Buffer.from(signingMessage).toString("base64url"),
+    next_step: "Sign the decoded manifest_signing_message_b64url with the offline pinned root, save detached signature JSON, then run finalize.",
   }, null, 2) + "\n");
+}
+
+async function finalizePackage(args) {
+  const pack = await readJson(required(args, "package"), MAX_PACKAGE_BYTES);
+  const signature = await readJson(required(args, "signature"), 64 * 1024);
+  if (!pack || pack.schema !== "aston.aupc.offline-evidence-package" ||
+      !pack.manifest || !pack.trust_bundle?.root_signature ||
+      !signature || typeof signature.key_id !== "string" ||
+      signature.algorithm !== "Ed25519" || signature.signature_encoding !== "base64url" ||
+      typeof signature.signature !== "string") {
+    throw new Error("offline_manifest_signature_input_invalid");
+  }
+  if (signature.key_id !== pack.trust_bundle.root_signature.key_id) {
+    throw new Error("offline_manifest_signer_must_match_bundle_root");
+  }
+  const finalized = { ...pack, manifest_signature: signature };
+  const output = JSON.stringify(finalized, null, 2) + "\n";
+  if (Buffer.byteLength(output, "utf8") > MAX_PACKAGE_BYTES) throw new Error("package_size_limit_exceeded");
+  await writeNewImmutable(required(args, "out"), output);
+  process.stdout.write(JSON.stringify({ result: "FINALIZED", output: resolve(args.out) }, null, 2) + "\n");
 }
 
 async function verifyPackage(args) {
@@ -138,11 +162,12 @@ async function verifyPackage(args) {
 async function main() {
   const { command, args } = argsOf(process.argv.slice(2));
   if (command === "export") return exportPackage(args);
+  if (command === "finalize") return finalizePackage(args);
   if (command === "verify") return verifyPackage(args);
-  throw new Error("usage: aston-offline-package.mjs export --bundle FILE --receipt FILE --timestamp-proof FILE --out FILE | verify --package FILE --provider FILE --state FILE [--expected-tenant ID]");
+  throw new Error("usage: aston-offline-package.mjs export --bundle FILE --receipt FILE --timestamp-proof FILE --out STAGING.json | finalize --package STAGING.json --signature SIGNATURE.json --out FINAL.json | verify --package FINAL.json --provider REGULATOR_PROVIDER.mjs --state STATE.json [--expected-tenant ID]");
 }
 
 main().catch((error) => {
-  process.stderr.write(`aston-offline-package: ${error instanceof Error ? error.message : "operation_failed"}\n`);
+  process.stderr.write("aston-offline-package: " + (error instanceof Error ? error.message : "operation_failed") + "\n");
   process.exitCode = 1;
 });
