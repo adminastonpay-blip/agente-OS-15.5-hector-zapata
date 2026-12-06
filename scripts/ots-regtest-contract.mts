@@ -18,7 +18,11 @@ const child = spawn("bitcoind", [
   "-dnsseed=0", "-upnp=0", "-natpmp=0", "-maxconnections=0",
   "-datadir=" + dataDir, "-rpcbind=127.0.0.1", "-rpcallowip=127.0.0.1",
   "-rpcuser=" + rpcUser, "-rpcpassword=" + rpcPassword, "-fallbackfee=0.0002",
-], { stdio: "ignore" });
+], { stdio: ["ignore", "ignore", "pipe"] });
+let bitcoinStderr = "";
+child.stderr?.on("data", (chunk: Buffer) => {
+  bitcoinStderr = (bitcoinStderr + chunk.toString()).slice(-12000);
+});
 
 async function rpc<T>(method: string, params: unknown[] = [], endpoint = nodeEndpoint): Promise<T> {
   const response = await fetch(endpoint, {
@@ -36,7 +40,7 @@ async function rpc<T>(method: string, params: unknown[] = [], endpoint = nodeEnd
   if (!response.ok || payload.error) {
     const code = payload.error?.code ?? "none";
     const message = payload.error?.message ?? "no JSON-RPC error message";
-    throw new Error(`Bitcoin Core RPC ${method} failed (HTTP ${response.status}, RPC code ${code}): ${message}`);
+    throw new Error(`Bitcoin Core RPC ${method} failed (HTTP ${response.status}, RPC code ${code}): ${message}` + (method === "generatetoaddress" ? `\\nBitcoin Core stderr:\\n${bitcoinStderr}` : ""));
   }
   return payload.result as T;
 }
@@ -60,7 +64,7 @@ try {
   const address = await rpc<string>("getnewaddress", [], walletEndpoint);
   const decoded = await rpc<{ isvalid: boolean; iswitness?: boolean }>("validateaddress", [address]);
   assert.equal(decoded.isvalid, true, "Bitcoin Core returned an invalid mining address");
-  await rpc("generatetoaddress", [110, address], walletEndpoint);
+  await rpc("generatetoaddress", [110, address]);
 
   const genesisHash = await reader.getBlockHash(0);
   const checkpointHeight = 1;
@@ -95,7 +99,7 @@ try {
   if (altered.verification === "INVALID") assert.equal(altered.reason, "proof_digest_mismatch");
 
   await rpc("invalidateblock", [anchorHash]);
-  await rpc("generatetoaddress", [12, address], walletEndpoint);
+  await rpc("generatetoaddress", [12, address]);
   const replacementHash = await reader.getBlockHash(anchorHeight);
   const replacementHeader = await reader.getBlockHeader(replacementHash);
   assert.notEqual(replacementHash, anchorHash);
