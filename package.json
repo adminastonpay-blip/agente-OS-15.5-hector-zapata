@@ -30,6 +30,7 @@
     "aston:offline:export": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs export",
     "aston:offline:verify": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs verify",
     "test:offline-package": "node --experimental-loader ./tests/ts-loader.mjs --test tests/offline-evidence-package.test.mts",
+    "test:ots": "node --experimental-loader ./tests/ts-loader.mjs --test tests/ots-verifier.test.mts",
     "aston:offline:finalize": "node --experimental-loader ./scripts/ts-loader.mjs scripts/aston-offline-package.mjs finalize"
   },
   "devDependencies": {
