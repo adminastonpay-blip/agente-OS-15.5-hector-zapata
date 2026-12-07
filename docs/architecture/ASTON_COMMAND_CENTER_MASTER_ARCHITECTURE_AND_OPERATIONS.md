@@ -244,6 +244,23 @@ These findings describe the inspected source only. They do not prove live Cloudf
 | Shopify | No live store/theme/page inspection in this G0 pass | Frozen / unknown current state | Preserve exactly; any future inspection must remain read-only |
 | DNS/domain | No live zone/registrar read-back | Unknown | Confirm ASTON-controlled domain and candidate hostname |
 
+### 13.3 Live Cloudflare account metadata — read-only snapshot
+
+A read-only Cloudflare API inspection was performed on 2026-12-07. No settings, resources, DNS records, Workers, secrets, policies or deployments were changed. The connection exposed four Cloudflare accounts.
+
+| Observation | Read-only result | Assessment / follow-up |
+|---|---|---|
+| Account-level two-factor enforcement | `enforce_twofactor` was reported `false` in all four accessible accounts. | P0 review item before expanding operator access. This setting alone does not prove whether individual users have MFA at their identity provider; verify account-member MFA and identity-provider policy. Do not change settings in this frozen phase. |
+| Cloudflare-managed DNS zones | The Zones API returned zero zones for each of the four accessible accounts. | No ASTON-controlled zone/hostname can be selected from this snapshot. Confirm registrar and correct Cloudflare account/zone before choosing an operations URL. This does not prove ASTON owns no domain or that no other Cloudflare account exists. |
+| Worker inventory | Two scripts were listed in the account displayed as the personal account: `agente-os-15-5-hector-zapata` and `aston-engineering-api-staging`. The other three accessible accounts returned no Worker scripts. | The active-looking Worker and staging Worker are visible under the personal account, not the account whose display name matches the repository. Confirm intended account ownership and governance before any future deployment decision. |
+| Worker static assets and routes | Both listed Workers reported `has_assets=false` and `routes=null`; Logpush reported `false`. | No static frontend assets or custom route association were evidenced by this metadata. Do not assume either Worker already hosts the proposed standalone UI or is mapped to a custom domain. |
+| Cloudflare Access applications | One account returned three Access apps. The app named `aston-os-final-8-0-1 - Cloudflare Workers` has a policy named `Cloudflare Workers Preview URLs`, decision `allow`, with inclusion for Cloudflare account members and an empty `require` list. Its app metadata did not return a domain value. | This is not evidence of a dedicated Command Center application or its production hostname. The listed policy has no explicit `require` condition for MFA. Review exact Access app purpose, identity provider and MFA controls before reusing it. |
+| Access availability | Access application listing returned `Access is not enabled` in the other three accessible accounts. | Access is not shown as enabled in those accounts by this API. Do not enable it or create an app without a separate approved change. |
+
+**Important security interpretation:** Cloudflare Access and backend authorization are separate controls. The existing ASTON source supports Cloudflare Access JWT verification and also contains a Bearer `API_KEY` path mapped to privileged `admin`/`executor` roles. No API key may be placed in the browser or in Shopify. Before connecting any UI, define an identity model that does not rely on a shared privileged browser secret, verify MFA at the identity/access layer, and test server-side authorization per operation and tenant.
+
+The API snapshot is point-in-time evidence, not a complete audit of Cloudflare account memberships, individual MFA enrollment, identity-provider configuration, DNS at other providers, Worker secrets, live traffic, production bindings or deployed code. Secret values were not requested or read.
+
 **G0 status: PARTIAL — NOT CLOSED.** Repository documents and selected source files were inspected. This is not yet a complete inventory of source code, current branches/PRs, live Cloudflare configuration, Shopify state, identity, data, vendors, personnel or operational evidence.
 
 ## 14. Gates and acceptance criteria
