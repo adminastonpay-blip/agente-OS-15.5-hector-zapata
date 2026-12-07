@@ -303,6 +303,10 @@ export async function handleAccess(
   json: (d: unknown, s?: number) => Response
 ): Promise<Response | null> {
   if (path === "/v1/access/policies" && req.method === "POST") {
+    // Defense in depth: only the dedicated governance role can mutate policy.
+    if (identity.method === "public" || !identity.roles.includes("policy_admin")) {
+      return json({ ok: false, error: "policy_admin_required" }, identity.method === "public" ? 401 : 403);
+    }
     const body = await req.json<any>().catch(() => ({}));
     try {
       const result = await upsertPolicy(env, identity, body);

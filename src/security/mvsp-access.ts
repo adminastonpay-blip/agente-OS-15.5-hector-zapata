@@ -61,7 +61,8 @@ function isPrivileged(identity: Identity): boolean {
  * Central API boundary:
  * - public endpoints are an explicit allowlist;
  * - private reads require a verified identity;
- * - every non-public write requires an authenticated admin/executor;
+ * - ordinary non-public writes require an authenticated admin/executor;
+ * - policy writes require the dedicated policy_admin role;
  * - invalid supplied credentials never silently downgrade to public access.
  */
 export function authorizeApiRequest(
@@ -83,6 +84,18 @@ export function authorizeApiRequest(
   }
 
   if (method === "POST" && PUBLIC_POST_PATHS.has(path)) {
+    return { allowed: true };
+  }
+
+  // Policy mutation is a dedicated governance capability, not a generic
+  // admin/executor write. The role must come from the verified identity.
+  if (path === "/v1/access/policies" && method === "POST") {
+    if (identity.method === "public") {
+      return { allowed: false, status: 401, error: "authentication_required" };
+    }
+    if (!identity.roles.includes("policy_admin")) {
+      return { allowed: false, status: 403, error: "privileged_role_required" };
+    }
     return { allowed: true };
   }
 
