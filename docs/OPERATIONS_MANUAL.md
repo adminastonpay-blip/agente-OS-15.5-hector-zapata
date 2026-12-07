@@ -146,6 +146,19 @@ No direct, unreviewed production changes.
 7. **Promote:** expand only after an explicit human decision and recorded evidence.
 8. **Rollback or contain:** use a rehearsed rollback. For schema changes, prefer backward-compatible expand/migrate/contract steps; do not run destructive migrations as an emergency shortcut.
 
+### CI provider billing / workflow execution blockage
+
+A workflow that cannot start or whose logs/artifacts cannot be retrieved because of a GitHub Actions billing or platform-account restriction is **blocked / unverified**, not automatically a code failure and not a passing check. Record the affected workflow names, run IDs, timestamps, exact platform error (for example `BlobNotFound` where observed), account/billing ticket or remediation owner, and the commit SHA. Do not infer code correctness from missing logs.
+
+Recovery sequence:
+1. Resolve the GitHub Actions billing/account restriction through the account owner and retain confirmation.
+2. Re-run the required workflows against the exact candidate commit; retrieve job logs and inspect the actual failing step if any.
+3. Classify each result as passed, failed, cancelled, skipped or still blocked. Treat required checks as unresolved until they complete successfully.
+4. Keep the repository private by default. Making it public temporarily is a separate security decision, not a routine CI workaround: first review secrets, Actions permissions, workflow triggers, history, artifacts, dependency access and exposure of proprietary code; require explicit founder approval and define a time-bounded rollback to private.
+5. Do not merge or promote a release while required checks remain blocked or unverified.
+
+The current billing explanation is an operator-provided diagnosis; it must be confirmed by the GitHub account owner. A `BlobNotFound` response alone does not prove billing is the cause.
+
 ### Release stop conditions
 
 Stop promotion if any of the following occurs:
