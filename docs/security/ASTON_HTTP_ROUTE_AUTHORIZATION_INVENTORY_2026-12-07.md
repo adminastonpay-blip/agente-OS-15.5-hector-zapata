@@ -127,3 +127,12 @@ The test is added to `npm run test:security`. It is a source-structure regressio
 ## 8. Safety boundary
 
 This change is limited to a source-derived inventory and regression test. It does not change runtime authorization behavior, route availability, secrets, Cloudflare settings, production/staging resources, databases, Shopify themes, or deployment configuration. No merge or deployment is authorized by this document.
+
+
+### 6.1 Role matrix and tenant-isolation evidence
+
+The follow-up test `tests/authorization-role-matrix.test.mts` exercises anonymous, viewer, executor, admin, policy_admin, sensor, and API-key identities across private reads, ordinary POST/PUT/PATCH/DELETE writes, policy mutation, explicit public routes, invalid presented credentials, and role-composition boundaries.
+
+Existing `tests/tenant-link-isolation.test.mts` continues to verify cross-tenant ontology link rejection and tenant-scoped impact results. `tests/auth-tenant.test.mts` verifies that missing or malformed tenant claims do not collapse distinct actors into a shared tenant.
+
+These tests validate the central role decision and selected handler-level isolation cases; they are not a live endpoint crawl or a complete integration test of every route family. Remaining handler-level tenant coverage is still required for D1, RAG, audit, and governed-agent paths.
