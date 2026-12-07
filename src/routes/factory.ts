@@ -13,7 +13,7 @@ const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
   "Access-Control-Allow-Headers":
-    "Content-Type,Authorization,Accept,X-Aston-Tenant,X-Aston-Plan,X-Payment,X-402-Payment,X-Aston-Free",
+    "Content-Type,Authorization,Accept,X-Aston-Tenant,X-Aston-Plan,X-Payment,X-402-Payment,X-Payment-Key,X-Aston-Free",
 };
 
 export async function handleFactory(
