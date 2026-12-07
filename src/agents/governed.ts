@@ -269,28 +269,45 @@ export async function approvePlan(
   }
 
   const status = input.approve ? "approved" : "rejected";
-  let approvalId: string | null = null;
+  const now = Date.now();
+  let statusChanges = 0;
+
   if (input.approve) {
     const actions = await loadProposedActions(env, id.tenant, planId);
     const planDigest = await digestPlan(plan, actions);
-    const now = Date.now();
-    approvalId = `appr_${crypto.randomUUID()}`;
-    await env.DB.prepare(
-      `INSERT INTO agent_plan_approvals
-         (id, tenant, plan_id, plan_digest, approver_actor, auth_method, access_decision_id, reason, created_at, expires_at)
-       VALUES (?, ?, ?, ?, ?, 'access', ?, ?, ?, ?)`
-    ).bind(
-      approvalId, id.tenant, planId, planDigest, id.actor,
-      access.decision_id, (input.reason ?? "").slice(0, 500), now, now + APPROVAL_TTL_MS
-    ).run();
-  }
-  const statusUpdate = await env.DB.prepare(
-    `UPDATE agent_plans SET status = ?, updated_at = ? WHERE tenant = ? AND id = ? AND status = 'pending_approval'`
-  )
-    .bind(status, Date.now(), id.tenant, planId)
-    .run();
-  if ((statusUpdate.meta?.changes ?? 0) !== 1) {
-    throw new Error("plan_approval_state_changed_concurrently");
+    const approvalId = `appr_${crypto.randomUUID()}`;
+
+    // D1 batch is one atomic SQLite transaction. The second statement is conditional
+    // on the immediately preceding guarded UPDATE, preventing orphan approval rows.
+    const results = await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE agent_plans SET status = 'approved', updated_at = ?
+         WHERE tenant = ? AND id = ? AND status = 'pending_approval'`
+      ).bind(now, id.tenant, planId),
+      env.DB.prepare(
+        `INSERT INTO agent_plan_approvals
+           (id, tenant, plan_id, plan_digest, approver_actor, auth_method, access_decision_id, reason, created_at, expires_at)
+         SELECT ?, ?, ?, ?, ?, 'access', ?, ?, ?, ?
+         WHERE changes() = 1`
+      ).bind(
+        approvalId, id.tenant, planId, planDigest, id.actor,
+        access.decision_id, (input.reason ?? "").slice(0, 500), now, now + APPROVAL_TTL_MS
+      ),
+    ]);
+    statusChanges = results[0]?.meta?.changes ?? 0;
+    const approvalChanges = results[1]?.meta?.changes ?? 0;
+    if (statusChanges !== 1 || approvalChanges !== 1) {
+      throw new Error("plan_approval_state_changed_concurrently");
+    }
+  } else {
+    const statusUpdate = await env.DB.prepare(
+      `UPDATE agent_plans SET status = 'rejected', updated_at = ?
+       WHERE tenant = ? AND id = ? AND status = 'pending_approval'`
+    )
+      .bind(now, id.tenant, planId)
+      .run();
+    statusChanges = statusUpdate.meta?.changes ?? 0;
+    if (statusChanges !== 1) throw new Error("plan_approval_state_changed_concurrently");
   }
 
   await appendAgentAudit(env, id, input.approve ? "agent.plan.approved" : "agent.plan.rejected_by_human", {
@@ -334,20 +351,31 @@ export async function executePlan(env: Env, id: Identity, planId: string) {
   const currentDigest = await digestPlan(plan, proposedActions);
   if (approval.plan_digest !== currentDigest) throw new Error("approved_plan_digest_mismatch");
 
-  const consumed = await env.DB.prepare(
-    `UPDATE agent_plan_approvals SET consumed_at = ?
-     WHERE id = ? AND tenant = ? AND plan_id = ? AND plan_digest = ?
-       AND consumed_at IS NULL AND expires_at > ?`
-  ).bind(Date.now(), approval.id, id.tenant, planId, currentDigest, Date.now()).run();
-  if ((consumed.meta?.changes ?? 0) !== 1) throw new Error("human_approval_already_consumed_or_expired");
+  const claimTime = Date.now();
+  // Claim the plan and consume its exact approval in one atomic D1 batch.
+  // changes() makes approval consumption conditional on this request winning the plan claim.
+  const claimResults = await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE agent_plans SET status = 'executing', updated_at = ?
+       WHERE tenant = ? AND id = ? AND status = 'approved'
+         AND EXISTS (
+           SELECT 1 FROM agent_plan_approvals
+           WHERE id = ? AND tenant = ? AND plan_id = ? AND plan_digest = ?
+             AND consumed_at IS NULL AND expires_at > ?
+         )`
+    ).bind(claimTime, id.tenant, planId, approval.id, id.tenant, planId, currentDigest, claimTime),
+    env.DB.prepare(
+      `UPDATE agent_plan_approvals SET consumed_at = ?
+       WHERE id = ? AND tenant = ? AND plan_id = ? AND plan_digest = ?
+         AND consumed_at IS NULL AND expires_at > ? AND changes() = 1`
+    ).bind(claimTime, approval.id, id.tenant, planId, currentDigest, claimTime),
+  ]);
+  if ((claimResults[0]?.meta?.changes ?? 0) !== 1 ||
+      (claimResults[1]?.meta?.changes ?? 0) !== 1) {
+    throw new Error("human_approval_already_consumed_or_plan_claimed");
+  }
 
   const humanApproved = true; // derived only from a matching, unexpired, single-use persisted approval
-
-  await env.DB.prepare(
-    `UPDATE agent_plans SET status = 'executing', updated_at = ? WHERE tenant = ? AND id = ?`
-  )
-    .bind(Date.now(), id.tenant, planId)
-    .run();
 
   const actions = await env.DB.prepare(
     `SELECT * FROM agent_actions WHERE tenant = ? AND plan_id = ? AND status = 'proposed' ORDER BY created_at`
@@ -487,7 +515,7 @@ export async function executePlan(env: Env, id: Identity, planId: string) {
 
   const finalStatus = failed ? "failed" : "completed";
   await env.DB.prepare(
-    `UPDATE agent_plans SET status = ?, used_calls = ?, used_cost = ?, updated_at = ? WHERE tenant = ? AND id = ?`
+    `UPDATE agent_plans SET status = ?, used_calls = ?, used_cost = ?, updated_at = ? WHERE tenant = ? AND id = ? AND status = 'executing'`
   )
     .bind(finalStatus, usedCalls, usedCost, Date.now(), id.tenant, planId)
     .run();
