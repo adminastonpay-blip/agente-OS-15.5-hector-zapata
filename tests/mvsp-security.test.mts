@@ -15,6 +15,18 @@ const admin: Identity = {
   actor: "admin@example.test", method: "access", tenant: "tenant-a",
   roles: ["admin", "executor"], clearance: "confidential",
 };
+const executor: Identity = {
+  actor: "executor@example.test", method: "access", tenant: "tenant-a",
+  roles: ["executor"], clearance: "internal",
+};
+const policyAdmin: Identity = {
+  actor: "policy-admin@example.test", method: "access", tenant: "tenant-a",
+  roles: ["policy_admin"], clearance: "confidential",
+};
+const apiKeyAdmin: Identity = {
+  actor: "apikey:deadbeef", method: "apikey", tenant: "default",
+  roles: ["admin", "executor"], clearance: "confidential",
+};
 
 function request(method: string, path: string, headers?: Record<string, string>) {
   return new Request(`https://aston.example${path}`, { method, headers });
@@ -43,9 +55,33 @@ test("blocks unauthenticated writes and viewer-level mutations", () => {
   );
 });
 
-test("allows privileged identities to perform protected writes", () => {
+test("only policy_admin can mutate access policies", () => {
   assert.deepEqual(
-    authorizeApiRequest(request("POST", "/v1/access/policies"), "/v1/access/policies", admin),
+    authorizeApiRequest(request("POST", "/v1/access/policies"), "/v1/access/policies", policyAdmin),
+    { allowed: true }
+  );
+  for (const identity of [admin, executor, apiKeyAdmin, viewer]) {
+    assert.deepEqual(
+      authorizeApiRequest(request("POST", "/v1/access/policies"), "/v1/access/policies", identity),
+      { allowed: false, status: 403, error: "privileged_role_required" }
+    );
+  }
+});
+
+test("policy_admin does not inherit generic admin or executor write access", () => {
+  assert.deepEqual(
+    authorizeApiRequest(request("POST", "/v1/operations/run"), "/v1/operations/run", policyAdmin),
+    { allowed: false, status: 403, error: "privileged_role_required" }
+  );
+});
+
+test("admin and executor retain ordinary protected write access", () => {
+  assert.deepEqual(
+    authorizeApiRequest(request("POST", "/v1/operations/run"), "/v1/operations/run", admin),
+    { allowed: true }
+  );
+  assert.deepEqual(
+    authorizeApiRequest(request("POST", "/v1/operations/run"), "/v1/operations/run", executor),
     { allowed: true }
   );
 });
