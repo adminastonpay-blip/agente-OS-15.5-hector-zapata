@@ -50,6 +50,8 @@ export interface Env {
   CHAT_SAFETY_ENFORCED?: string;
   AUDIT_SECRET?: string;
   API_KEY?: string;
+  /** Dedicated x402 payment entitlement credential; never authenticates an ASTON Identity. */
+  PAYMENT_API_KEY?: string;
   /** Dedicated sensor credential; when absent, legacy API_KEY remains accepted for rollout compatibility. */
   SENSOR_API_KEY?: string;
   PII_HMAC_SECRET?: string;
