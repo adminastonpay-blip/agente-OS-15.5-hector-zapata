@@ -36,6 +36,9 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Trust Manifest offline signature verifier tests
+        run: npm run test:trust-manifest
+
       - name: D1 local migration compatibility rehearsal (local only)
         run: npm run test:d1-schema-reconciliation
       - name: D1 local migration runner rollback rehearsal (local only)
