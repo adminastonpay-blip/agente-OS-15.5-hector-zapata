@@ -23,6 +23,11 @@ The public website must not query internal operational databases or expose privi
 
 **Audience:** prospective buyers, CISOs, security leaders, partners and the general public.
 
+**Shopify boundary (current operating rule):** Shopify is the public commercial surface only. It may contain marketing, product education, lead capture and demonstrations that are conspicuously labeled **DEMO / NOT AN OPERATIONAL CONTROL PLANE**. It must not present a storefront page as the live ASTON Command Center or expose operator functions. The Shopify page with handle `aston-mod-aston-command-center` has been unpublished as a containment action; keep it unpublished unless a separately reviewed, non-operational public presentation is approved. Existing demo pages may remain public only while their demo status is clear and they contain no privileged data or controls.
+
+**Private NOC boundary:** the real ASTON Command Center is an internal Network Operations Center (NOC) / operator application, reachable only through Cloudflare Access (or an equivalent identity-aware gateway), with MFA and individual identities. Access-gateway protection is necessary but not sufficient: every backend API must still enforce server-side authorization, role and tenant scope. Do not expose the NOC by linking or embedding it from Shopify.
+
+
 **Responsibilities:**
 - Explain ASTON OS, its governance model and verified capabilities.
 - Publish product documentation and approved case studies.
