@@ -142,3 +142,66 @@ Until a specific authorization is provided, documentary work and read-only inspe
 ## 12. Approval and status
 
 This is a proposed internal standard. It becomes an approved ASTON policy only after explicit founder approval and a recorded approval date. Its presence in GitHub does not by itself establish enforcement or compliance.
+
+
+## 13. Non-regression, preservation and forward-only progression
+
+**Founder-approved project constraint — effective 2026-12-07.** This is a binding working constraint for ASTON engineering. It does not by itself approve this entire proposed documentation standard, authorize implementation changes, or override the existing freeze boundaries.
+
+### 13.1 Preserve the verified baseline
+
+1. The ASTON OS 15.5 infrastructure and repository contents that exist today are the baseline to preserve. Existing code, tested behavior, routes, endpoints, integrations, workflows, tests, configuration and operational capabilities must not be deleted, removed, disabled, replaced or silently altered.
+2. No cleanup, refactor, migration, rewrite, dependency replacement, route removal, feature removal or “simplification” may be used as an incidental part of a new task.
+3. The default change strategy is **additive and backward-compatible**: extend existing capabilities while retaining their established behavior and interfaces.
+4. A passing test or a previously verified behavior is a preservation requirement, not disposable implementation detail. Existing tests must not be weakened, deleted, skipped or rewritten merely to make a new change pass.
+5. This constraint does not claim that every current repository component is production-ready. It means the current state is preserved while its actual status is verified and improved.
+
+### 13.2 Required review before changing existing behavior
+
+If a proposed improvement may affect an existing file, API, route, data model, binding, permission, workflow, deployment contract or user-visible behavior, work must stop before the change until a written change proposal records:
+
+- why the change is necessary and what measurable outcome it provides;
+- exact files, components, interfaces and behaviors affected;
+- dependency and compatibility impact, including consumers not visible in the immediate code path;
+- the current behavior and evidence that must remain valid;
+- regression, security, tenant-isolation and failure-path tests required;
+- backup/recovery or rollback approach appropriate to the change;
+- reviewer and explicit approval required for the affected authorization domain.
+
+If the existing behavior cannot be preserved and verified, do not proceed with that change. Seek an alternative additive design. Any exception requires explicit founder authorization for the exact scope; a general request to continue ASTON is not an exception.
+
+### 13.3 Forward-only stage and gate control
+
+1. ASTON work progresses sequentially through recorded stages (for example A → B → C). A new conversation, new idea, documentation update or unrelated task must not reset the project to an earlier stage.
+2. Each stage has a durable record of its objective, baseline commit, scope, dependencies, acceptance criteria, tests, evidence, blockers, decision and closeout.
+3. A stage advances only when its exit criteria have passed with reviewable evidence. The next stage starts from the last verified state and carries forward all accepted decisions and completed work.
+4. A closed stage is not reopened or repeated by default. Reopening is permitted only when new evidence demonstrates a regression, defect, security issue or invalid assumption; record the evidence, impact, corrective task and reason, and preserve the previous stage record.
+5. Maintain a single current-stage pointer and a concise next-action record. Do not maintain conflicting roadmaps or silently replace the active sequence.
+6. If context is lost, recover the latest repository closeout, decision register, stage record and commit history before proposing work. Never reconstruct progress from memory or assumptions when repository evidence is available.
+
+### 13.4 Minimum change and regression protocol
+
+For every authorized implementation change:
+
+1. Inspect the exact repository state, branch, commit, working scope and relevant tests first.
+2. Capture the existing behavior and identify the regression checks that protect it.
+3. Make one coherent, bounded change; do not bundle unrelated cleanup or redesign.
+4. Add or update tests without weakening existing coverage.
+5. Run the relevant tests and the available full required CI checks; record exact commit, commands, results and limitations.
+6. Review the diff for deletions, disabled behavior, changed interfaces, permission weakening and unintended side effects.
+7. Do not merge, deploy or claim completion until the required review and authorization gates are satisfied.
+
+A green test suite is evidence only for the tests and revision actually run. It is not proof that untested behavior is unchanged or that production is healthy.
+
+### 13.5 Prohibited shortcuts
+
+- No deleting or disabling existing code/actions to make a new implementation easier.
+- No replacing the current ASTON OS 15.5 architecture or migrating it to another repository as an assumed prerequisite.
+- No resetting progress, changing the active stage, or discarding previous decisions because a new chat or proposal starts.
+- No declaring a stage complete without its recorded acceptance evidence.
+- No merging a documentation or code PR, changing production, Cloudflare, Shopify or legal/corporate state without the specific authorization required for that action.
+
+### 13.6 Current enforcement status
+
+This rule is accepted as a founder-directed project constraint. Its recording in this document is documentary only. It does not mean automated branch protection, mandatory CI rules, backups, release controls or technical enforcement have already been configured. Those controls must be inventoried and, if needed, proposed separately without modifying the frozen infrastructure.
+
