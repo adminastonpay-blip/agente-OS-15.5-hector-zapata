@@ -214,23 +214,37 @@ No product should be added merely because it is available. Select technology aga
 
 ## 13. G0 — initial documentary inventory (partial)
 
-This is a repository-document review, not a live Cloudflare, production, Shopify or complete source-code audit.
+This is a repository-document and selected source-code review, not a live Cloudflare, production, Shopify or complete code/security audit. Source files below were read from the repository's default branch during this pass; their presence is not evidence that the same revision is deployed.
+
+### 13.1 Selected source-code findings
+
+| Source | Verified behavior in inspected source | Implication for the Command Center |
+|---|---|---|
+| `src/index.ts` | Central request flow resolves identity, applies rate/body guards and calls `authorizeApiRequest` before engineering route handlers. The inspected router wires engineering overview and health APIs; no `/command` frontend route was found in this file. | Build a separate UI surface; do not assume the current Worker already serves a complete console. |
+| `src/routes/engineering.ts` | `GET /v1/engineering/overview` requires `admin` or `executor` and returns a configuration/binding snapshot. Its response explicitly warns that configured bindings are not proof of runtime health. | Useful read-only inventory source, not a complete live service-health dashboard. |
+| `src/routes/engineering-health.ts` | `GET /v1/engineering/health` requires `admin` or `executor` and probes only D1 with `SELECT 1`; it labels its scope `d1_only`. Its SHA-256 evidence fingerprint is explicitly ephemeral, not persisted or signed. | Do not label this endpoint “whole-platform health” or “durable audit evidence”. |
+| `src/auth.ts` | Validates Cloudflare Access JWT signature (RS256), issuer, audience, expiry and not-before; it also supports an `API_KEY` Bearer path that maps the caller to `admin` and `executor` roles. | Never expose or embed the API key in browser code, Shopify, frontend configuration or client-side storage. Review the API-key path and identity mapping before connecting a UI. |
+| `src/security/mvsp-access.ts` | Uses an explicit public-route allowlist; private reads require a non-public identity; non-public writes require privileged roles; invalid supplied credentials do not silently downgrade to public. | Preserve backend authorization and add per-operation/resource/tenant tests; the outer Access gateway is not sufficient by itself. |
+
+These findings describe the inspected source only. They do not prove live Cloudflare Access policy, deployed Worker version, current secrets, route exposure, production behavior or end-to-end security.
+
+### 13.2 Documentary and repository inventory
 
 | Item inspected | Evidence found | Initial classification | Open question |
 |---|---|---|---|
-| Six-month master plan | `docs/governance/ASTON_GLOBAL_ASSURANCE_MASTER_PLAN_6_MONTHS.md`; PR #174 merged | Documented; plan still states proposed / pending approval | Build the master evidence register and assign owners |
-| Product surface separation | `docs/PRODUCT_ARCHITECTURE.md` | Target architecture already specifies public commercial, private operator and customer evidence separation | Reconcile new decision to preserve current Shopify dashboard without changing it |
-| Operations manual | `docs/OPERATIONS_MANUAL.md` | Draft for internal review; explicitly says procedures require rehearsal evidence | Confirm which runbooks have actually been rehearsed |
+| Six-month master plan | `docs/governance/ASTON_GLOBAL_ASSURANCE_MASTER_PLAN_6_MONTHS.md`; PR #174 merged | Documented; plan itself remains proposed / pending corporate approval | Build the master evidence register and assign owners |
+| Product surface separation | `docs/PRODUCT_ARCHITECTURE.md` | Target architecture already specifies public commercial, private operator and customer evidence separation | Reconcile the confirmed choice to preserve current Shopify dashboard without changing it |
+| Operations manual | `docs/OPERATIONS_MANUAL.md` | Draft for internal review; procedures require rehearsal evidence | Confirm which runbooks have actually been rehearsed |
 | Enterprise build plan | `docs/ASTON_ENTERPRISE_BUILD_PLAN.md` | Internal plan; draft and subject to review | Reconcile roadmap and release gates |
-| Engineering health | `DEPLOYMENT_GUIDE.md`, `docs/operations/ASTON-OS-15.5-STAGE-1-READINESS-BASELINE.md` | Documentation describes a privileged D1-only health probe | Current deployed version, auth and live response remain unverified |
+| Engineering health documentation | `DEPLOYMENT_GUIDE.md`, `docs/operations/ASTON-OS-15.5-STAGE-1-READINESS-BASELINE.md` | Documents describe a privileged D1-only health probe | Current deployed version, live auth and response remain unverified |
 | Operational audit | `docs/audit/OPERATIONAL-AUDIT-BASELINE.md` | Existing audit baseline document | Refresh evidence and status against current source/runtime |
 | Government assurance | `docs/government/ASTON-GOVERNMENT-ASSURANCE-READINESS-v1.md` | Initial planning/evidence baseline, not certification | Reconcile control statuses and evidence links |
-| Existing Command UI work | Prior PR #54 describes a read-only `/command` UI in the Worker | Historical implementation proposal; not proof of current deployment or suitability as the independent app | Inspect PR/current code and decide what can be reused without changing runtime |
-| Cloudflare account | No live account configuration was read in this G0 pass | Unknown | Zone, Access, IdP, Workers, routes, bindings, secrets metadata and plans |
+| Existing Command UI work | Prior PR #54 describes a read-only `/command` UI in the Worker | Historical PR description; not proof of current deployment. Inspected `src/index.ts` does not wire a `/command` route. | Review PR #54 files and status before deciding whether any design can be reused |
+| Cloudflare account | No live account configuration was read in this G0 pass | Unknown | Zone, Access, IdP, Workers, routes, bindings, secret metadata and plan |
 | Shopify | No live store/theme/page inspection in this G0 pass | Frozen / unknown current state | Preserve exactly; any future inspection must remain read-only |
 | DNS/domain | No live zone/registrar read-back | Unknown | Confirm ASTON-controlled domain and candidate hostname |
 
-**G0 status: PARTIAL — NOT CLOSED.** The repository contains useful architecture and operations documentation, but this is not yet a complete inventory of source code, live Cloudflare configuration, Shopify state, identity, data, vendors, personnel or operational evidence.
+**G0 status: PARTIAL — NOT CLOSED.** Repository documents and selected source files were inspected. This is not yet a complete inventory of source code, current branches/PRs, live Cloudflare configuration, Shopify state, identity, data, vendors, personnel or operational evidence.
 
 ## 14. Gates and acceptance criteria
 
