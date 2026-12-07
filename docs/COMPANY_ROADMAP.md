@@ -75,7 +75,9 @@ This roadmap separates work that can be prepared now from decisions that require
 
 3. **Release and security controls**
    - Confirm GitHub Actions is enabled for the private repository and required workflows execute.
-   - Resolve all current CI failures from job logs; do not classify the engineering work as closed while required checks are failing.
+   - **Current CI status (2026-12-07):** the founder/operator reports that the eight previously observed workflow failures are caused by a GitHub Actions billing restriction; logs were unavailable and the connector returned `BlobNotFound`. This is a reported platform/account blockage, not a verified code defect and not evidence that the code passes. The diagnosis remains pending confirmation by the GitHub account owner.
+   - Preferred remediation: resolve billing/account access, then rerun the required workflows on the exact candidate commit and review real job logs. Keep the repository private by default. Temporarily making it public is an exceptional alternative requiring a separate secret/history/workflow exposure review, explicit founder approval and a time-bounded return-to-private plan.
+   - Resolve any actual CI failures from job logs; do not classify the engineering work as closed while required checks are blocked, unverified or failing.
    - Establish staging isolation, deployment approvals, rollback rehearsals and secret/key rotation procedures.
    - Verify SLSA/provenance claims against the exact workflow and independently verified artifacts. Do not claim L3 unless the applicable requirements are actually met.
 
