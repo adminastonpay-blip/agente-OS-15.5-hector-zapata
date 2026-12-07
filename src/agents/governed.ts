@@ -395,7 +395,7 @@ export async function executePlan(env: Env, id: Identity, planId: string) {
 
     if (g.verdict === "deny" || (g.verdict === "require_approval" && !humanApproved)) {
       await env.DB.prepare(
-        `UPDATE agent_actions SET status = 'blocked', result = ?, executed_at = ? WHERE id = ?`
+        `UPDATE agent_actions SET status = 'blocked', result = ?, executed_at = ? WHERE tenant = ? AND plan_id = ? AND id = ?`
       )
         .bind(
           JSON.stringify({
@@ -406,6 +406,8 @@ export async function executePlan(env: Env, id: Identity, planId: string) {
             cumulative_before: cumulativeExposure,
           }),
           Date.now(),
+          id.tenant,
+          planId,
           action.id
         )
         .run();
@@ -433,9 +435,9 @@ export async function executePlan(env: Env, id: Identity, planId: string) {
 
     if (!isExplicitAccessAllow(actionAccess.effect)) {
       await env.DB.prepare(
-        `UPDATE agent_actions SET status = 'blocked', result = ?, executed_at = ? WHERE id = ?`
+        `UPDATE agent_actions SET status = 'blocked', result = ?, executed_at = ? WHERE tenant = ? AND plan_id = ? AND id = ?`
       )
-        .bind(`access_not_allowed:${actionAccess.effect}:${actionAccess.reason}`, Date.now(), action.id)
+        .bind(`access_not_allowed:${actionAccess.effect}:${actionAccess.reason}`, Date.now(), id.tenant, planId, action.id)
         .run();
       failed = true;
       failureReason = `action_blocked:${action.id}`;
@@ -454,9 +456,9 @@ export async function executePlan(env: Env, id: Identity, planId: string) {
     };
 
     await env.DB.prepare(
-      `UPDATE agent_actions SET status = 'executed', result = ?, executed_at = ? WHERE id = ?`
+      `UPDATE agent_actions SET status = 'executed', result = ?, executed_at = ? WHERE tenant = ? AND plan_id = ? AND id = ?`
     )
-      .bind(JSON.stringify(result), Date.now(), action.id)
+      .bind(JSON.stringify(result), Date.now(), id.tenant, planId, action.id)
       .run();
 
     usedCalls += 1;
