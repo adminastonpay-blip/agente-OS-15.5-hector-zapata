@@ -65,8 +65,8 @@ try {
 
   writeFileSync(seedPath, [
     "INSERT INTO object_types (id, name, properties, created_at) VALUES ('hito3-type', 'Hito3Fixture', '{}', 1);",
-    "INSERT INTO objects (id, type_id, tenant, properties, version, valid_from, created_at) VALUES ('alpha-object', 'hito3-type', 'tenant-alpha', '{\\"owner\\":\\"alpha\\"}', 1, 1, 1);",
-    "INSERT INTO objects (id, type_id, tenant, properties, version, valid_from, created_at) VALUES ('beta-object', 'hito3-type', 'tenant-beta', '{\\"owner\\":\\"beta\\"}', 1, 1, 1);",
+    "INSERT INTO objects (id, type_id, tenant, properties, version, valid_from, created_at) VALUES ('alpha-object', 'hito3-type', 'tenant-alpha', '{\"owner\":\"alpha\"}', 1, 1, 1);",
+    "INSERT INTO objects (id, type_id, tenant, properties, version, valid_from, created_at) VALUES ('beta-object', 'hito3-type', 'tenant-beta', '{\"owner\":\"beta\"}', 1, 1, 1);",
     "INSERT INTO documents (id, source, chunk, created_at, tenant, index_status) VALUES ('alpha-doc', 'fixture', 'alpha', 1, 'tenant-alpha', 'INDEXED');",
     "INSERT INTO documents (id, source, chunk, created_at, tenant, index_status) VALUES ('beta-doc', 'fixture', 'beta', 1, 'tenant-beta', 'INDEXED');",
     "INSERT INTO links (id, tenant, from_id, to_id, type, properties, version, valid_from, created_at) VALUES ('alpha-link', 'tenant-alpha', 'alpha-object', 'alpha-object', 'related', '{}', 1, 1, 1);",
