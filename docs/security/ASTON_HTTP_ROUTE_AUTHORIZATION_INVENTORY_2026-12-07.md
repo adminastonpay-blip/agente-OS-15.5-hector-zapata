@@ -136,3 +136,14 @@ The follow-up test `tests/authorization-role-matrix.test.mts` exercises anonymou
 Existing `tests/tenant-link-isolation.test.mts` continues to verify cross-tenant ontology link rejection and tenant-scoped impact results. `tests/auth-tenant.test.mts` verifies that missing or malformed tenant claims do not collapse distinct actors into a shared tenant.
 
 These tests validate the central role decision and selected handler-level isolation cases; they are not a live endpoint crawl or a complete integration test of every route family. Remaining handler-level tenant coverage is still required for D1, RAG, audit, and governed-agent paths.
+
+
+### 6.2 Governed-agent plan tenant isolation
+
+`tests/agent-plan-tenant-isolation.test.mts` adds synthetic D1 coverage for:
+- tenant-scoped plan listing;
+- plan detail lookup when two tenants could present the same external plan identifier;
+- rejection of cross-tenant approval and execution attempts before any write;
+- empty/missing tenant scope returning no plan data.
+
+This verifies the current `agent_plans` and `agent_actions` query boundaries using a recording D1 fake. It is not a test against a deployed D1 database or a complete proof of every governed-agent state transition.
