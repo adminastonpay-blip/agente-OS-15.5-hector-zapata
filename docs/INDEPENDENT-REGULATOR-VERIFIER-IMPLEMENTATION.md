@@ -19,7 +19,7 @@
   "evidence_package": {
     "schema_version": "1.0.0",
     "receipt": { "...": "complete signed Ed25519 attestation envelope" },
-    "timestamp_proof": { "...": "opaque proof consumed by independent verifier" },
+    "timestamp_proof": { "...": "opaque proof consumed by independent verifier" }
   }
 }
 ```
