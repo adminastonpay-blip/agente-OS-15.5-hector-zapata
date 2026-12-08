@@ -53,10 +53,15 @@ export function createDecisionCertificateTrustResolver(
         return null;
       }
 
-      const evidence = await dependencies.timestampVerifier.verifyCertificateDigest(
-        digest,
-        certificate.issued_at,
-      );
+      let evidence;
+      try {
+        evidence = await dependencies.timestampVerifier.verifyCertificateDigest(
+          digest,
+          certificate.issued_at,
+        );
+      } catch {
+        return null;
+      }
       if (
         !evidence ||
         evidence.verified !== true ||
