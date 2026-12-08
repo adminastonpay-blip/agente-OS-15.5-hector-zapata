@@ -119,3 +119,15 @@ The P1 integration harness now names and exercises the local test issuer explici
 - Verification target: the actual SafetyInterlock SQLite Durable Object `/decide` endpoint.
 
 This is a local staging-style test profile only. It does not enable an alternate issuer in production, does not weaken the production route's Cloudflare Access requirement, and does not claim MFA. Do not copy the ephemeral key or issuer configuration into production. A future remote staging deployment must use a separately isolated staging Worker, D1/DO resources and secrets, and must remain labelled `NO_MFA_TEST` until a real identity provider with MFA is configured.
+
+
+## 9. Closure update — 2026-12-08
+
+The earlier run references above document the original P1 integration commit. The following post-merge evidence records the final local milestone status:
+
+- PR [#198](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/pull/198) — **MERGED**; merge commit `c79104b5fe48ed64d8beba9edb4a2fa997fd7e72`.
+- Cloudflare CI [#905](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023957194) — **5/5 jobs successful** (Typecheck/Wrangler dry run; local Worker + SAFETY DO; SAFETY SQLite DO; AUPC receipt SQLite DO; sovereign key registry SQLite DO).
+- P1 Full Governance and AUPC Integration run [#15](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023957319) — success.
+- P1 Governance Integration run [#29](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023957186) — success.
+
+**P1 Local is CLOSED** as a local cryptographic/integration test milestone. **P1 Production remains OPEN**: no real Cloudflare Access/JWKS or MFA was exercised; the local issuer, AUPC trust registry, signing keys and timestamp signer are test-only. No production deployment or real external side effect was performed. The earlier statement in this report to keep the PR draft is historical and superseded by the merged state recorded above.
