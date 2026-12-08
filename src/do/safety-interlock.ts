@@ -15,6 +15,8 @@ import { evaluatePolicy, type ProposedAction, type PolicyResult } from "../safet
 import { emitLineage } from "../lineage";
 import { hashAuditRecord, verifyAuditChain } from "../security/audit-chain";
 import { sha256Hex, writeImmutableCheckpoint, verifyExternalOtsAnchor } from "../security/audit-anchor";
+import { canonicalizeJson } from "../core/attestation";
+import { verifySafetyApproverToken } from "../core/safety-approver-token";
 
 export class SafetyInterlock {
   private state: DurableObjectState;
@@ -224,13 +226,65 @@ export class SafetyInterlock {
       });
     }
 
+    if (u.pathname === "/approval/verify" && req.method === "POST") {
+      const body = await req.json<{ approval_id?: string }>().catch(() => null);
+      if (!body || typeof body.approval_id !== "string" || !body.approval_id.trim()) {
+        return Response.json({ error: "invalid_approval_reference" }, { status: 400 });
+      }
+      const row = this.sql.exec("SELECT action_json, identity_json, policy_json, expires_at, status, decided_by, decided_at FROM pending_approvals WHERE id = ?", body.approval_id)
+        .toArray()[0] as any;
+      if (!row) return Response.json({ error: "approval_not_found" }, { status: 404 });
+      if (row.status !== "approved" || !row.decided_by || !row.decided_at ||
+          Date.now() >= Number(row.expires_at)) {
+        return Response.json({ error: "approval_not_verified_or_expired" }, { status: 409 });
+      }
+      const identity = JSON.parse(row.identity_json) as Identity;
+      const action = JSON.parse(row.action_json) as ProposedAction;
+      const policy = JSON.parse(row.policy_json);
+      const action_digest = typeof action.args?.action_digest === "string" && /^[a-f0-9]{64}$/.test(action.args.action_digest)
+        ? action.args.action_digest : await sha256Hex(canonicalizeJson(action));
+      const policy_digest = await sha256Hex(canonicalizeJson(policy));
+      const approval_digest = await sha256Hex(canonicalizeJson({
+        approval_id: body.approval_id, tenant_id: identity.tenant,
+        action_digest, policy_digest, decided_by: row.decided_by, decided_at: Number(row.decided_at),
+      }));
+      return Response.json({
+        approval_id: body.approval_id, tenant_id: identity.tenant,
+        action_digest, policy_digest, approval_digest, decided_by: row.decided_by,
+        decided_at: Number(row.decided_at), expires_at: Number(row.expires_at),
+      });
+    }
+
+    if (u.pathname === "/approval/context" && req.method === "POST") {
+      const body = await req.json<{ approval_id?: string }>().catch(() => null);
+      if (!body || typeof body.approval_id !== "string" || !body.approval_id.trim()) {
+        return Response.json({ error: "invalid_approval_reference" }, { status: 400 });
+      }
+      const row = this.sql.exec("SELECT action_json, identity_json, expires_at, status FROM pending_approvals WHERE id = ?", body.approval_id)
+        .toArray()[0] as any;
+      if (!row) return Response.json({ error: "approval_not_found" }, { status: 404 });
+      if (row.status !== "pending" || Date.now() >= Number(row.expires_at)) {
+        return Response.json({ error: "approval_not_pending_or_expired" }, { status: 409 });
+      }
+      const identity = JSON.parse(row.identity_json) as Identity;
+      const action = JSON.parse(row.action_json) as ProposedAction;
+      return Response.json({
+        approval_id: body.approval_id,
+        tenant_id: identity.tenant,
+        action_digest: await sha256Hex(canonicalizeJson(action)),
+        expires_at: Number(row.expires_at),
+      });
+    }
+
     if (u.pathname === "/decide" && req.method === "POST") {
-      const { approval_id, approved, operator } = await req.json<{
-        approval_id: string;
-        approved: boolean;
-        operator: string;
-      }>();
-      return Response.json(await this.decide(approval_id, approved, operator));
+      const body = await req.json<{ approval_id?: string; approved?: boolean; operator_token?: string }>().catch(() => null);
+      if (!body || typeof body.approval_id !== "string" || typeof body.approved !== "boolean" ||
+          typeof body.operator_token !== "string") {
+        return Response.json({ error: "signed_operator_token_required", status: 401 }, { status: 401 });
+      }
+      const decision = await this.decide(body.approval_id, body.approved, body.operator_token);
+      const statusCode = typeof decision.status === "number" ? decision.status : 200;
+      return Response.json(decision, { status: statusCode });
     }
 
     if (u.pathname === "/sandbox/exec" && req.method === "POST") {
@@ -382,23 +436,37 @@ export class SafetyInterlock {
     };
   }
 
-  private async decide(approvalId: string, approved: boolean, operator: string) {
+  private async decide(approvalId: string, approved: boolean, operatorToken: string) {
     const row = this.sql
       .exec(`SELECT * FROM pending_approvals WHERE id = ?`, approvalId)
       .toArray()[0] as any;
 
     if (!row) return { error: "approval not found", status: 404 };
     if (row.status !== "pending") return { error: `already ${row.status}`, status: 409 };
-    if (Date.now() > row.expires_at) {
-      this.sql.exec(`UPDATE pending_approvals SET status = 'expired' WHERE id = ?`, approvalId);
+    if (Date.now() >= Number(row.expires_at)) {
+      this.sql.exec(`UPDATE pending_approvals SET status = 'expired' WHERE id = ? AND status = 'pending'`, approvalId);
       return { error: "approval expired", status: 410 };
     }
 
+    const originalIdentity = JSON.parse(row.identity_json) as Identity;
+    const action = JSON.parse(row.action_json) as ProposedAction;
+    const actionDigest = typeof action.args?.action_digest === "string" && /^[a-f0-9]{64}$/.test(action.args.action_digest)
+      ? action.args.action_digest : await sha256Hex(canonicalizeJson(action));
+    const verified = await verifySafetyApproverToken(this.env, operatorToken, {
+      approval_id: approvalId,
+      tenant_id: originalIdentity.tenant,
+      action_digest: actionDigest,
+    });
+    if (!verified) return { error: "approver_token_invalid_or_untrusted", status: 401 };
+    const operator = verified.sub;
+
     const newStatus = approved ? "approved" : "rejected";
     this.sql.exec(
-      `UPDATE pending_approvals SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?`,
-      newStatus, operator, Date.now(), approvalId
+      `UPDATE pending_approvals SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending' AND expires_at > ?`,
+      newStatus, operator, Date.now(), approvalId, Date.now()
     );
+    const changed = Number((this.sql.exec("SELECT changes() AS changed").toArray()[0] as any)?.changed ?? 0);
+    if (changed !== 1) return { error: "approval_already_decided_or_expired", status: 409 };
 
     this.sql.exec(
       `INSERT INTO execution_log (ts, action_tool, decision, risk, score, actor, detail)
@@ -412,7 +480,6 @@ export class SafetyInterlock {
       `Human decision by ${operator}`
     );
 
-    const originalIdentity = JSON.parse(row.identity_json) as Identity;
     await this.appendAuditEvent(originalIdentity.tenant, operator, "approval.decision", {
       approval_id: approvalId, decision: newStatus, original_actor: originalIdentity.actor,
     });

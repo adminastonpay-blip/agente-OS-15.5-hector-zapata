@@ -1,0 +1,67 @@
+name: ASTON P1 Governance Integration
+
+on:
+  pull_request:
+    paths:
+      - "src/core/control-gate.ts"
+      - "src/core/d1-write-permit.ts"
+      - "src/core/safety-approver-token.ts"
+      - "src/do/safety-interlock.ts"
+      - "src/routes/defense.ts"
+      - "src/safety/policy.ts"
+      - "src/types.ts"
+      - "tests/control-gate-d1-write.test.mts"
+      - "tests/d1-write-permit.test.mts"
+      - "tests/safety-approver-token.test.mts"
+      - "tests/safety-interlock-direct.test.mts"
+      - "tests/defense-approval-attribution.test.mts"
+      - "package.json"
+      - ".github/workflows/p1-governance.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/core/control-gate.ts"
+      - "src/core/d1-write-permit.ts"
+      - "src/core/safety-approver-token.ts"
+      - "src/do/safety-interlock.ts"
+      - "src/routes/defense.ts"
+      - "src/safety/policy.ts"
+      - "src/types.ts"
+      - "tests/control-gate-d1-write.test.mts"
+      - "tests/d1-write-permit.test.mts"
+      - "tests/safety-approver-token.test.mts"
+      - "tests/safety-interlock-direct.test.mts"
+      - "tests/defense-approval-attribution.test.mts"
+      - "package.json"
+      - ".github/workflows/p1-governance.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aston-p1-governance-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  p1-governance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: TypeScript source check
+        run: npm run check
+
+      - name: Verify signed approver, ControlGate permit and SafetyInterlock contracts
+        run: npm run test:p1-governance

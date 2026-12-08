@@ -67,6 +67,18 @@ export interface Env {
   AUPC_SIGNING_KEY_PKCS8_B64URL?: string;
   /** Public identifier for the active AUPC signing key. */
   AUPC_KEY_ID?: string;
+  /** Ed25519 PKCS#8 key used only to issue short-lived SafetyInterlock approver JWTs. */
+  SAFETY_APPROVER_TOKEN_SIGNING_KEY_PKCS8_B64URL?: string;
+  /** Raw Ed25519 public key paired with the SafetyInterlock approver token signer. */
+  SAFETY_APPROVER_TOKEN_PUBLIC_KEY_B64URL?: string;
+  /** Expected issuer for signed SafetyInterlock approver JWTs. */
+  SAFETY_APPROVER_TOKEN_ISSUER?: string;
+  /** Ed25519 PKCS#8 key used by ControlGate for action-bound local D1 write permits. */
+  CONTROL_GATE_D1_SIGNING_KEY_PKCS8_B64URL?: string;
+  /** Public identifier for the ControlGate D1 permit signing key. */
+  CONTROL_GATE_D1_KEY_ID?: string;
+  /** Raw Ed25519 public key for D1 adapter permit verification. */
+  CONTROL_GATE_D1_PUBLIC_KEY_B64URL?: string;
 }
 
 export interface Identity {
