@@ -64,6 +64,9 @@ jobs:
       - name: Assurance and Observability regression tests
         run: npm run test:observability
 
+      - name: Provenance certificate characterization tests
+        run: npm run test:provenance-characterization
+
       - name: AI Control Gate red-team tests
         run: npm run test:control-gate
 
