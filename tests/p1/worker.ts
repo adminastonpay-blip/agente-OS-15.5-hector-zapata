@@ -12,6 +12,7 @@ export { SafetyInterlock, AupcReceiptStore };
 
 interface P1Env extends Env {
   P1_DB?: D1Database;
+  P1_PROOF_SOURCE?: DurableObjectNamespace;
   P1_LOCAL_ONLY?: string;
 }
 
@@ -34,26 +35,33 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
-function proofSource(db: D1Database): Fetcher {
-  return {
-    async fetch(request: Request): Promise<Response> {
-      if (new URL(request.url).pathname !== "/v1/resolve" || request.method !== "POST") {
-        return json({ ok: false, error: "not_found" }, 404);
-      }
-      const body = await request.json<{
-        operation_id?: string; tenant_id?: string; actor_id?: string;
-      }>().catch(() => null);
-      if (!body?.operation_id || !body.tenant_id || !body.actor_id) {
-        return json({ ok: false, error: "invalid_proof_lookup" }, 400);
-      }
-      const row = await db.prepare(
+export class P1ProofSource {
+  private readonly db?: D1Database;
+  constructor(_state: DurableObjectState, env: P1Env) {
+    this.db = env.P1_DB;
+  }
+  async fetch(request: Request): Promise<Response> {
+    if (new URL(request.url).pathname !== "/v1/resolve" || request.method !== "POST") {
+      return json({ ok: false, error: "not_found" }, 404);
+    }
+    if (!this.db) return json({ ok: false, error: "proof_source_database_unavailable" }, 503);
+    const body = await request.json<{
+      operation_id?: string; tenant_id?: string; actor_id?: string;
+    }>().catch(() => null);
+    if (!body?.operation_id || !body.tenant_id || !body.actor_id) {
+      return json({ ok: false, error: "invalid_proof_lookup" }, 400);
+    }
+    try {
+      const row = await this.db.prepare(
         "SELECT record_json FROM p1_proof_records WHERE operation_id = ? AND tenant_id = ? AND actor_id = ?",
       ).bind(body.operation_id, body.tenant_id, body.actor_id)
         .first<{ record_json: string }>();
       if (!row) return json({ ok: false, error: "proof_record_not_found" }, 404);
       return json(JSON.parse(row.record_json));
-    },
-  } as Fetcher;
+    } catch {
+      return json({ ok: false, error: "proof_source_read_failed" }, 503);
+    }
+  }
 }
 
 async function preparePermit(env: P1Env, identity: Identity): Promise<
@@ -281,7 +289,9 @@ export default {
       if (execution.status !== "EXECUTED" || typeof execution.operation_id !== "string") {
         return json({ ok: false, error: "adapter_execution_not_confirmed", execution }, 503);
       }
-      const proofEnv: Env = { ...env, AUPC_PROOF_SOURCE: proofSource(env.P1_DB!) };
+      if (!env.P1_PROOF_SOURCE) return json({ ok: false, error: "p1_proof_source_binding_missing" }, 503);
+      const proofSourceStub = env.P1_PROOF_SOURCE.get(env.P1_PROOF_SOURCE.idFromName("p1-proof-source"));
+      const proofEnv: Env = { ...env, AUPC_PROOF_SOURCE: proofSourceStub };
       const proofResponse = await handleProofIssue(
         "/v1/proof/issue",
         new Request("https://aston-p1.local/v1/proof/issue", {
