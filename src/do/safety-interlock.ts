@@ -268,10 +268,16 @@ export class SafetyInterlock {
       }
       const identity = JSON.parse(row.identity_json) as Identity;
       const action = JSON.parse(row.action_json) as ProposedAction;
+      // Keep the approver-token binding identical to decide(): when ControlGate
+      // supplied an action digest, never replace it with a digest of the wrapper.
+      const action_digest = typeof action.args?.action_digest === "string" &&
+        /^[a-f0-9]{64}$/.test(action.args.action_digest)
+        ? action.args.action_digest
+        : await sha256Hex(canonicalizeJson(action));
       return Response.json({
         approval_id: body.approval_id,
         tenant_id: identity.tenant,
-        action_digest: await sha256Hex(canonicalizeJson(action)),
+        action_digest,
         expires_at: Number(row.expires_at),
       });
     }
