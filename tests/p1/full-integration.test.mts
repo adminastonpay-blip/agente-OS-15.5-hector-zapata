@@ -60,7 +60,7 @@ async function waitForWorker() {
 async function post(pathname: string, body: unknown) {
   return fetch(baseUrl + pathname, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "Authorization": "Bearer aston-p1-test-api-key" },
     body: JSON.stringify(body),
   });
 }
@@ -81,6 +81,7 @@ before(async () => {
 
   const secretLines = [
     "P1_LOCAL_ONLY=true",
+    "API_KEY=aston-p1-test-api-key",
     "CONTROL_GATE_D1_SIGNING_KEY_PKCS8_B64URL=" + b64url(new Uint8Array(await webcrypto.subtle.exportKey("pkcs8", gateKeys.privateKey))),
     "CONTROL_GATE_D1_PUBLIC_KEY_B64URL=" + b64url(new Uint8Array(await webcrypto.subtle.exportKey("raw", gateKeys.publicKey))),
     "CONTROL_GATE_D1_KEY_ID=" + KEY_ID,
@@ -178,7 +179,7 @@ test("P1 full path: identity -> ControlGate -> Ed25519 human approval -> D1 -> A
   assert.equal(response.status, 201, JSON.stringify(result));
   assert.equal(result.ok, true);
   assert.equal(result.status, "EXECUTED");
-  assert.equal(result.governance.identity, "resolved_test_access_identity");
+  assert.equal(result.governance.identity, "authenticated_api_key_identity");
   assert.equal(result.governance.control_gate, "allowed");
   assert.equal(result.governance.safety_interlock, "allowed");
   assert.equal(result.governance.human_approval, "verified_ed25519_jwt");
@@ -247,7 +248,7 @@ test("P1 full path: identity -> ControlGate -> Ed25519 human approval -> D1 -> A
   const verified = await verifyAupcEvidencePackage(
     evidencePackage,
     independentTrust,
-    { expectedTenantId: "tenant-p1-test" },
+    { expectedTenantId: "default" },
   );
   assert.equal(verified.verification, "VALID", JSON.stringify(verified));
   assert.equal(verified.signature_valid, true);
