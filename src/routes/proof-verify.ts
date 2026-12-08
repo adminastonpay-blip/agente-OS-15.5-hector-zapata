@@ -53,8 +53,7 @@ function validRequest(value: unknown): value is {
   const pkg = value.evidence_package;
   if (pkg.schema_version !== "1.0.0" ||
       !isRecord(pkg.receipt) ||
-      !("timestamp_proof" in pkg) ||
-      false) {
+      !("timestamp_proof" in pkg)) {
     return false;
   }
   const payload = pkg.receipt.payload;
