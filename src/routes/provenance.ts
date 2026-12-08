@@ -1,6 +1,6 @@
 import type { Env, Identity } from "../types";
 import { recordDecision, replayDecision, getPackage, impactByEvidenceHash } from "../provenance/replay";
-import { getCertificate } from "../provenance/certificate";
+import { getCertificate, decisionCertificateVerificationStatus } from "../provenance/certificate";
 import { buildConstitution, checkConstitution } from "../provenance/constitution";
 
 export async function handleProvenance(
@@ -35,7 +35,9 @@ export async function handleProvenance(
         package_id: pkg.package_id,
         package_hash: pkg.package_hash,
         outcome: pkg.outcome,
-        certificate: pkg.certificate,
+        certificate: pkg.certificate
+          ? { ...pkg.certificate, verification_status: decisionCertificateVerificationStatus(pkg.certificate) }
+          : null,
         note: "Decision Provenance Layer — replay via POST /v1/provenance/replay",
       });
     } catch (e: any) {
@@ -60,7 +62,15 @@ export async function handleProvenance(
     if (!id) return json({ ok: false, error: "id required" }, 400);
     const pkg = await getPackage(env, identity.tenant || "default", id);
     if (!pkg) return json({ ok: false, error: "not found" }, 404);
-    return json({ ok: true, package: pkg });
+    return json({
+      ok: true,
+      package: {
+        ...pkg,
+        certificate: pkg.certificate
+          ? { ...pkg.certificate, verification_status: decisionCertificateVerificationStatus(pkg.certificate) }
+          : null,
+      },
+    });
   }
 
   if (path === "/v1/provenance/certificate" && req.method === "GET") {
@@ -69,7 +79,10 @@ export async function handleProvenance(
     if (!id) return json({ ok: false, error: "id required" }, 400);
     const cert = await getCertificate(env, identity.tenant || "default", id);
     if (!cert) return json({ ok: false, error: "not found" }, 404);
-    return json({ ok: true, certificate: cert });
+    return json({
+      ok: true,
+      certificate: { ...cert, verification_status: decisionCertificateVerificationStatus(cert) },
+    });
   }
 
   if (path === "/v1/provenance/impact" && req.method === "POST") {
