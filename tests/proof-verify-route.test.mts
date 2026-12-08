@@ -47,6 +47,7 @@ async function configuredFixture() {
     AUPC_TRUST_REGISTRY: {
       fetch: async (_url: string, init: RequestInit) => {
         const body = JSON.parse(String(init.body));
+        assert.deepEqual(Object.keys(body), ["key_id"], "registry lookup must match the strict key_id-only contract");
         return body.key_id === key.key_id
           ? jsonResponse({ ok: true, key })
           : jsonResponse({ ok: false }, 404);
@@ -76,7 +77,6 @@ async function configuredFixture() {
         schema_version: "1.0.0",
         receipt,
         timestamp_proof: proof,
-        trust_bundle_ref: "regulator-test-root:v1",
       },
     },
   };
