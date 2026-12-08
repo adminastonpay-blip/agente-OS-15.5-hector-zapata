@@ -92,10 +92,13 @@ export async function issueCertificate(
     const keys = await generateAgentIdentity();
     if (keys.signingKeys && "privateKey" in keys.signingKeys) {
       // Bind every certificate field, including tenant, actor, policy and evidence hashes.
+      cert.sig_alg = keys.algorithm;
       const payload = canonicalJson(cert);
       const signed = await signAction((keys.signingKeys as CryptoKeyPair).privateKey, payload);
+      if (signed.alg !== cert.sig_alg) {
+        throw new Error("DecisionCertificate signer algorithm mismatch");
+      }
       cert.signature = signed.signature;
-      cert.sig_alg = signed.alg;
     }
   } catch {
     // New records must never be persisted as unsigned certificates.
