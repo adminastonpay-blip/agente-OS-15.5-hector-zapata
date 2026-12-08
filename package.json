@@ -36,7 +36,7 @@
     "test:d1-tenant-isolation-hito3": "node scripts/test-d1-tenant-isolation-hito3.mjs && node --experimental-loader ./tests/ts-loader.mjs --test tests/access-d1-tenant-isolation.test.mts",
     "test:x402-payment-key": "node --experimental-loader ./tests/ts-loader.mjs --test tests/x402-payment-key.test.mts",
     "test:p1-governance": "node --experimental-loader ./tests/ts-loader.mjs --test tests/safety-approver-token.test.mts tests/d1-write-permit.test.mts tests/control-gate-d1-write.test.mts tests/safety-interlock-direct.test.mts tests/defense-approval-attribution.test.mts",
-    "test:p1-full-integration": "node --experimental-strip-types --test tests/p1/full-integration.test.mts"
+    "test:p1-full-integration": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/p1/full-integration.test.mts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261106.1",
