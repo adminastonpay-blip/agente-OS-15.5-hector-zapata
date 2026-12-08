@@ -267,6 +267,9 @@ export async function approvePlan(
   if (input.approve && !isVerifiedHumanApprover(id)) {
     throw new Error("verified_human_approver_role_required");
   }
+  if (input.approve && id.actor === plan.created_by) {
+    throw new Error("requester_cannot_approve_own_plan");
+  }
 
   const status = input.approve ? "approved" : "rejected";
   let approvalId: string | null = null;
