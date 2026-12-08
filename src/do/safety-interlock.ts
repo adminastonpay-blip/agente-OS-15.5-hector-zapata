@@ -282,7 +282,9 @@ export class SafetyInterlock {
           typeof body.operator_token !== "string") {
         return Response.json({ error: "signed_operator_token_required", status: 401 }, { status: 401 });
       }
-      return Response.json(await this.decide(body.approval_id, body.approved, body.operator_token));
+      const decision = await this.decide(body.approval_id, body.approved, body.operator_token);
+      const statusCode = typeof decision.status === "number" ? decision.status : 200;
+      return Response.json(decision, { status: statusCode });
     }
 
     if (u.pathname === "/sandbox/exec" && req.method === "POST") {
