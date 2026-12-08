@@ -57,8 +57,8 @@ This is deliberately a local integration proof, not a production trust deploymen
 
 ## 6. Execution evidence — verified
 
-**PR head:** `a448ea1e9a0303ebae5c2c1836e3f1a13f8069b1`  
-**GitHub Actions:** [P1 full integration run #48019593574](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019593574/job/147317083328)  
+**PR head:** `bc5391c7a579e6bb164801b11c4e3d64faf4df8a`  
+**GitHub Actions:** [P1 full integration run #48023393308](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023393308/job/147329860823)  
 **Job:** `p1-full-integration` — success  
 **Runtime:** Node `v22.23.5`, npm `10.9.9`, Wrangler local/workerd-backed test harness  
 **TypeScript:** `npm run check` — pass  
@@ -90,8 +90,9 @@ This is deliberately a local integration proof, not a production trust deploymen
 
 ### Supporting checks
 
-- P1 governance contracts: [run #48019593469](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019593469/job/147316132779) — success.
-- P0 local D1 regression: [run #48019593510](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019593510/job/147316240702) — success.
+- P1 governance contracts, including issuer/audience/expiry negative cases: [run #48023393457](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023393457/job/147329861911) — 12/12 passed.
+- Secret history scan: [run #48023393335](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023393335/job/147329861334) — success.
+- TypeScript check and isolated P1 full integration: [run #48023393308](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023393308/job/147329860823) — success.
 - Strict staging type validation: both validation jobs succeeded on this head.
 - Secret-history scan, dependency audit, SBOM/Worker bundle and RAG isolation checks: success.
 
