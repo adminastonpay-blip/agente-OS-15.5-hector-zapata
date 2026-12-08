@@ -107,3 +107,28 @@ Repository-wide search on the default branch found `new TokenIssuer(...)` in tes
 - Findings are limited to the inspected repository source/configuration and GitHub search results; absence from a search result is not proof of absence in external systems.
 
 **Q0 status: OPEN.** This report closes a source-trace evidence task only. It does not close production trust-chain assurance or authorize runtime implementation.
+
+
+## 10. Read-only Cloudflare control-plane confirmation (2026-12-08)
+
+A fresh read-only Cloudflare API metadata inspection was performed after the source trace. No secret values were requested or read. No Worker code, settings, bindings, secrets, routes, deployments, or production traffic were changed.
+
+### Primary Worker
+- Worker `agente-os-15-5-hector-zapata` exists in the connected account.
+- Its current settings metadata lists the existing application bindings (AI, D1, queues, Durable Objects, Workflow, Analytics Engine, and configuration values).
+- The active binding list does **not** contain `AUPC_RECEIPTS`, `AUPC_PROOF_SOURCE`, `AUPC_TRUST_REGISTRY`, or `AUPC_TIMESTAMP_VERIFIER`.
+- It also does not list the AUPC, Safety approver, or Control Gate signing-key bindings described by the source environment contract.
+- This is a material source-vs-live configuration discrepancy: the repository's primary `wrangler.toml` declares `AUPC_RECEIPTS`, but the live Worker settings response does not list it.
+- The latest deployment returned by the deployment listing was created `2026-12-04T17:43:53Z`, with one version receiving 100% traffic. This is deployment metadata only; no application request was sent.
+
+### Registry and staging Workers
+- The account's Worker script listing returned only `agente-os-15-5-hector-zapata` and `aston-engineering-api-staging`.
+- A direct read-only settings lookup for `aston-aupc-key-registry` returned Cloudflare 404 / error 10007: the Worker does not exist on this account.
+- The staging Worker present in the account is `aston-engineering-api-staging`; repository `wrangler.staging.toml` names `aston-os-21x-audit-staging`. This name drift remains a separate deployment-reconciliation blocker.
+
+### Operational conclusion
+The AUPC production/hosted chain is **not operationally evidenced in the inspected Cloudflare account**. In particular, the active primary Worker does not expose the required receipt/proof-source/registry/timestamp bindings, and the separately configured registry Worker is absent from the account. This explains why the repository implementation cannot be treated as an active production trust service.
+
+This finding does not establish whether another account or external service exists. It does establish that the inspected account's current Worker inventory/settings do not match the repository's intended AUPC trust topology. Do not resolve this by deploying the registry or adding bindings as part of Q0; first reconcile intended account, service ownership, isolation, approvals, and staging naming.
+
+**Updated Q0 gate:** live trust-service deployment and binding reconciliation remains BLOCKED pending explicit operational review. No production change is authorized by this report.
