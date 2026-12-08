@@ -55,6 +55,7 @@ async function runPqcSelfTest() {
 
   return {
     ok: validSignature && tamperedMessageRejected && alteredSignatureRejected && kemRoundTrip && alteredCiphertextRejected,
+    classicalFallbackUsed: false,
     profiles: { signature: "aston.sig.ml-dsa-65.v1", keyEstablishment: "aston.kem.ml-kem-768.v1" },
     checks: {
       mlDsaValidSignature: validSignature,
