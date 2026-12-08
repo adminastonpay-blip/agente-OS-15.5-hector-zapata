@@ -201,6 +201,10 @@ test("P0: local D1 write, SHA-256 evidence, AUPC signature and replay denial", a
   assert.equal(result.result_statement.outcome, "committed");
   assert.equal(result.result_statement.table, "p0_action_markers");
   assert.equal(result.receipt.payload.receipt_type, "ASTON_AUPC");
+  assert.equal(result.receipt.payload.issuer, "ASTON_OS_P0_LOCAL_TEST");
+  assert.equal(result.receipt.payload.governance.authorization_source, "ephemeral_p0_test_issuer");
+  assert.equal(result.receipt.payload.governance.control_gate, "not_exercised_in_p0_adapter_test");
+  assert.equal(result.receipt.payload.governance.safety_interlock, "not_exercised_in_p0_adapter_test");
   assert.equal(result.receipt.payload.execution.result_digest, result.result_digest);
   assert.equal(result.receipt.payload.operation.trace_id, result.trace_id);
   assert.equal(await verifyAttestation(result.receipt, aupcPublicKey), true);
