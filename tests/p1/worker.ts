@@ -4,6 +4,7 @@ import { verifyD1WritePermit, type D1WritePermit } from "../../src/core/d1-write
 import { canonicalizeJson, sha256Hex } from "../../src/core/attestation";
 import { handleDefense } from "../../src/routes/defense";
 import { handleProofIssue } from "../../src/routes/proof";
+import { resolveIdentity } from "../../src/lib/identity";
 import { SafetyInterlock } from "../../src/do/safety-interlock";
 import { AupcReceiptStore } from "../../src/do/aupc-receipt-store";
 
@@ -14,17 +15,11 @@ interface P1Env extends Env {
   P1_LOCAL_ONLY?: string;
 }
 
-const REQUESTER: Identity = {
-  actor: "requester-p1-test",
-  method: "access",
-  tenant: "tenant-p1-test",
-  roles: ["operator"],
-  clearance: "internal",
-};
+
 const APPROVER: Identity = {
   actor: "approver-p1-test@example.invalid",
   method: "access",
-  tenant: "tenant-p1-test",
+  tenant: "default",
   roles: ["approver"],
   clearance: "confidential",
 };
@@ -61,7 +56,7 @@ function proofSource(db: D1Database): Fetcher {
   } as Fetcher;
 }
 
-async function preparePermit(env: P1Env): Promise<
+async function preparePermit(env: P1Env, identity: Identity): Promise<
   | { ok: true; identity: Identity; action: { action_type: string; target_id: string; payload: { marker_value: string } }; permit: D1WritePermit; approval_id: string }
   | { ok: false; response: Response }
 > {
@@ -74,7 +69,7 @@ async function preparePermit(env: P1Env): Promise<
     payload: { marker_value: "aston-p1-test-" + crypto.randomUUID() },
   };
   const gate = new ControlGate(env);
-  const initial = await gate.authorizeD1Write(REQUESTER, action);
+  const initial = await gate.authorizeD1Write(identity, action);
   if (initial.ok || initial.reason !== "human_approval_required" || !initial.approval_id) {
     return { ok: false, response: json({ ok: false, error: "expected_human_approval", gate: initial }, 409) };
   }
@@ -98,13 +93,13 @@ async function preparePermit(env: P1Env): Promise<
     return { ok: false, response: json({ ok: false, error: "signed_human_approval_failed", approval }, approvalResponse.status) };
   }
 
-  const authorized = await gate.authorizeD1Write(REQUESTER, action, initial.approval_id);
+  const authorized = await gate.authorizeD1Write(identity, action, initial.approval_id);
   if (!authorized.ok) {
     return { ok: false, response: json({ ok: false, error: "control_gate_permit_issuance_failed", gate: authorized }, authorized.status) };
   }
   return {
     ok: true,
-    identity: REQUESTER,
+    identity,
     action,
     permit: authorized.permit,
     approval_id: initial.approval_id,
@@ -113,6 +108,7 @@ async function preparePermit(env: P1Env): Promise<
 
 async function executeAdapter(
   env: P1Env,
+  identity: Identity,
   permit: unknown,
   action: { action_type: string; target_id: string; payload: { marker_value: string } },
 ): Promise<Response> {
@@ -120,8 +116,8 @@ async function executeAdapter(
     return json({ ok: false, error: "p1_local_database_required" }, 503);
   }
   const verified = await verifyD1WritePermit(env, permit, {
-    tenant_id: REQUESTER.tenant,
-    actor_id: REQUESTER.actor,
+    tenant_id: identity.tenant,
+    actor_id: identity.actor,
     action_type: action.action_type,
     target_id: action.target_id,
     payload: action.payload,
@@ -256,7 +252,9 @@ export default {
       } });
     }
     if (path === "/p1/prepare" && request.method === "POST") {
-      const prepared = await preparePermit(env);
+      const identity = await resolveIdentity(request, env);
+      if (identity.method === "public") return json({ ok: false, error: "authenticated_test_identity_required" }, 401);
+      const prepared = await preparePermit(env, identity);
       if (!prepared.ok) return prepared.response;
       return json({
         ok: true,
@@ -268,12 +266,16 @@ export default {
     if (path === "/p1/adapter" && request.method === "POST") {
       const body = await request.json<{ permit?: unknown; action?: { action_type: string; target_id: string; payload: { marker_value: string } } }>().catch(() => null);
       if (!body?.permit || !body.action) return json({ ok: false, error: "invalid_adapter_request" }, 400);
-      return executeAdapter(env, body.permit, body.action);
+      const identity = await resolveIdentity(request, env);
+      if (identity.method === "public") return json({ ok: false, error: "authenticated_test_identity_required" }, 401);
+      return executeAdapter(env, identity, body.permit, body.action);
     }
     if (path === "/p1/execute" && request.method === "POST") {
-      const prepared = await preparePermit(env);
+      const identity = await resolveIdentity(request, env);
+      if (identity.method === "public") return json({ ok: false, error: "authenticated_test_identity_required" }, 401);
+      const prepared = await preparePermit(env, identity);
       if (!prepared.ok) return prepared.response;
-      const executed = await executeAdapter(env, prepared.permit, prepared.action);
+      const executed = await executeAdapter(env, identity, prepared.permit, prepared.action);
       if (!executed.ok) return executed;
       const execution = await executed.json<Record<string, unknown>>();
       if (execution.status !== "EXECUTED" || typeof execution.operation_id !== "string") {
@@ -300,7 +302,7 @@ export default {
         ok: true,
         status: "EXECUTED",
         governance: {
-          identity: "resolved_test_access_identity",
+          identity: "authenticated_api_key_identity",
           control_gate: "allowed",
           safety_interlock: "allowed",
           human_approval: "verified_ed25519_jwt",
