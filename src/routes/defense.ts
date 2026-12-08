@@ -1,4 +1,5 @@
 import type { Env, Identity } from "../types";
+import { issueSafetyApproverToken } from "../core/safety-approver-token";
 import {
   deterministicTriage,
   proposeMitigation,
@@ -131,32 +132,70 @@ export async function handleDefense(
     });
   }
 
-  // Human decision passthrough to SafetyInterlock
+  // Human decision: only a verified Cloudflare Access identity with the explicit approver role may sign a short-lived token.
   if (path === "/v1/defense/approve" && req.method === "POST") {
     if (!env.SAFETY) return json({ ok: false, error: "SAFETY DO not bound" }, 503);
+    if (identity.method !== "access" || !identity.actor || !identity.tenant ||
+        !Array.isArray(identity.roles) || !identity.roles.includes("approver")) {
+      return json({ ok: false, error: "verified_human_approver_role_required" }, 403);
+    }
     const body = await req.json<unknown>().catch(() => null);
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return json({ ok: false, error: "invalid_approval_request" }, 400);
     }
     const request = body as Record<string, unknown>;
-    if (typeof request.approval_id !== "string" ||
-        !request.approval_id.trim() || request.approval_id.length > 128) {
-      return json({ ok: false, error: "approval_id required" }, 400);
-    }
-    if (request.approved !== undefined && typeof request.approved !== "boolean") {
-      return json({ ok: false, error: "approved must be a boolean" }, 400);
+    if (typeof request.approval_id !== "string" || !request.approval_id.trim() ||
+        request.approval_id.length > 128 ||
+        (request.approved !== undefined && typeof request.approved !== "boolean")) {
+      return json({ ok: false, error: "invalid_approval_request" }, 400);
     }
     const approval_id = request.approval_id;
     const approved = request.approved ?? true;
-    // The actor must come from the authenticated identity, never caller-controlled JSON.
-    const operator = identity.actor;
     const stub = env.SAFETY.get(env.SAFETY.idFromName(tenantKeySafe(identity)));
-    const res = await stub.fetch("https://do/decide", {
-      method: "POST",
-      body: JSON.stringify({ approval_id, approved, operator }),
-    });
-    const data = await res.json<any>();
-    return json({ ok: !data.error, ...data }, data.status && data.error ? data.status : 200);
+    let contextResponse: Response;
+    try {
+      contextResponse = await stub.fetch("https://safety.internal/approval/context", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ approval_id }),
+      });
+    } catch {
+      return json({ ok: false, error: "safety_approval_context_unavailable" }, 503);
+    }
+    const context = await contextResponse.json<{
+      approval_id?: string; tenant_id?: string; action_digest?: string; expires_at?: number;
+    }>().catch((): { approval_id?: string; tenant_id?: string; action_digest?: string; expires_at?: number } => ({}));
+    if (!contextResponse.ok || context.approval_id !== approval_id ||
+        context.tenant_id !== identity.tenant ||
+        typeof context.action_digest !== "string" ||
+        !/^[a-f0-9]{64}$/.test(context.action_digest) ||
+        typeof context.expires_at !== "number" || context.expires_at <= Date.now()) {
+      return json({ ok: false, error: "approval_context_invalid_or_out_of_scope" }, 403);
+    }
+    let operator_token: string;
+    try {
+      operator_token = await issueSafetyApproverToken(env, {
+        sub: identity.actor,
+        tenant_id: identity.tenant,
+        roles: ["approver"],
+        approval_id,
+        action_digest: context.action_digest,
+      });
+    } catch {
+      return json({ ok: false, error: "approver_token_signing_unavailable" }, 503);
+    }
+    let res: Response;
+    try {
+      res = await stub.fetch("https://safety.internal/decide", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ approval_id, approved, operator_token }),
+      });
+    } catch {
+      return json({ ok: false, error: "safety_decision_unavailable" }, 503);
+    }
+    const data = await res.json<any>().catch(() => ({}));
+    return json({ ok: res.ok && !data.error, ...data }, res.status);
   }
 
   if (path === "/v1/defense/status" && req.method === "GET") {
