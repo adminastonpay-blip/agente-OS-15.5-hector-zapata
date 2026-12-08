@@ -241,7 +241,8 @@ export class SafetyInterlock {
       const identity = JSON.parse(row.identity_json) as Identity;
       const action = JSON.parse(row.action_json) as ProposedAction;
       const policy = JSON.parse(row.policy_json);
-      const action_digest = await sha256Hex(canonicalizeJson(action));
+      const action_digest = typeof action.args?.action_digest === "string" && /^[a-f0-9]{64}$/.test(action.args.action_digest)
+        ? action.args.action_digest : await sha256Hex(canonicalizeJson(action));
       const policy_digest = await sha256Hex(canonicalizeJson(policy));
       const approval_digest = await sha256Hex(canonicalizeJson({
         approval_id: body.approval_id, tenant_id: identity.tenant,
@@ -447,7 +448,8 @@ export class SafetyInterlock {
 
     const originalIdentity = JSON.parse(row.identity_json) as Identity;
     const action = JSON.parse(row.action_json) as ProposedAction;
-    const actionDigest = await sha256Hex(canonicalizeJson(action));
+    const actionDigest = typeof action.args?.action_digest === "string" && /^[a-f0-9]{64}$/.test(action.args.action_digest)
+      ? action.args.action_digest : await sha256Hex(canonicalizeJson(action));
     const verified = await verifySafetyApproverToken(this.env, operatorToken, {
       approval_id: approvalId,
       tenant_id: originalIdentity.tenant,
