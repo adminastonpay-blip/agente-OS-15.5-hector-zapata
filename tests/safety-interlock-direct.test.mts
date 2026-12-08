@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SafetyInterlock } from "../src/do/safety-interlock.ts";
+import { webcrypto } from "node:crypto";
+import { issueSafetyApproverToken } from "../src/core/safety-approver-token.ts";
+import { canonicalizeJson, sha256Hex } from "../src/core/attestation.ts";
 
 type Row = Record<string, any>;
 
@@ -8,10 +11,12 @@ class FakeSqlStorage {
   pending = new Map<string, Row>();
   audit: Row[] = [];
   logs: Row[] = [];
+  lastChanges = 0;
 
   exec(query: string, ...args: any[]) {
     const q = query.replace(/\s+/g, " ").trim();
     let rows: Row[] = [];
+    this.lastChanges = 0;
 
     if (/^CREATE TABLE|^CREATE TRIGGER/i.test(q)) {
       rows = [];
@@ -32,10 +37,12 @@ class FakeSqlStorage {
     } else if (q.startsWith("SELECT * FROM pending_approvals WHERE id = ?")) {
       const row = this.pending.get(String(args[0]));
       rows = row ? [{ ...row }] : [];
-    } else if (q.startsWith("UPDATE pending_approvals SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?")) {
-      const [status, decided_by, decided_at, id] = args;
+    } else if (q.startsWith("UPDATE pending_approvals SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending' AND expires_at > ?")) {
+      const [status, decided_by, decided_at, id, now] = args;
       const row = this.pending.get(String(id));
-      if (row) Object.assign(row, { status, decided_by, decided_at });
+      if (row && row.status === "pending" && row.expires_at > now) { Object.assign(row, { status, decided_by, decided_at }); this.lastChanges = 1; }
+    } else if (q.startsWith("SELECT changes() AS changed")) {
+      rows = [{ changed: this.lastChanges }];
     } else if (q.startsWith("UPDATE pending_approvals SET status = 'expired' WHERE id = ?")) {
       const row = this.pending.get(String(args[0]));
       if (row) row.status = "expired";
@@ -55,7 +62,7 @@ class FakeSqlStorage {
   }
 }
 
-function createInterlock() {
+async function createInterlock() {
   const sql = new FakeSqlStorage();
   const state = {
     storage: {
@@ -64,7 +71,14 @@ function createInterlock() {
       async setAlarm(_when: number) {},
     },
   } as any;
-  return { interlock: new SafetyInterlock(state, {} as any), sql };
+  const pair = await webcrypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+  const encode = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
+  const env = {
+    SAFETY_APPROVER_TOKEN_SIGNING_KEY_PKCS8_B64URL: encode(new Uint8Array(await webcrypto.subtle.exportKey("pkcs8", pair.privateKey))),
+    SAFETY_APPROVER_TOKEN_PUBLIC_KEY_B64URL: encode(new Uint8Array(await webcrypto.subtle.exportKey("raw", pair.publicKey))),
+    SAFETY_APPROVER_TOKEN_ISSUER: "aston-safety-test-issuer",
+  };
+  return { interlock: new SafetyInterlock(state, env as any), sql, env };
 }
 
 const identity = {
@@ -76,7 +90,7 @@ const identity = {
 } as const;
 
 test("AST-013C-DO-001 / actual SafetyInterlock class gates high-impact defense mitigation and records approval", async () => {
-  const { interlock, sql } = createInterlock();
+  const { interlock, sql, env } = await createInterlock();
   const evaluate = await interlock.fetch(new Request("https://safety.internal/evaluate", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -97,10 +111,16 @@ test("AST-013C-DO-001 / actual SafetyInterlock class gates high-impact defense m
   assert.equal(pending.pending[0].id, gate.approval_id);
 
   const operator = "verified-human-operator-09";
+  const action = { tool: "defense_mitigate", args: { mode: "block_ip", ip: "192.0.2.10" } };
+  const operator_token = await issueSafetyApproverToken(env as any, {
+    sub: operator, tenant_id: identity.tenant, roles: ["approver"],
+    approval_id: gate.approval_id,
+    action_digest: await sha256Hex(canonicalizeJson(action)),
+  });
   const decisionResponse = await interlock.fetch(new Request("https://safety.internal/decide", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator }),
+    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator_token }),
   }));
   const decision = await decisionResponse.json<any>();
   assert.equal(decision.status, "approved");
@@ -109,7 +129,7 @@ test("AST-013C-DO-001 / actual SafetyInterlock class gates high-impact defense m
   const replayResponse = await interlock.fetch(new Request("https://safety.internal/decide", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator }),
+    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator_token }),
   }));
   const replay = await replayResponse.json<any>();
   assert.equal(replay.error, "already approved");
@@ -127,7 +147,7 @@ test("AST-013C-DO-001 / actual SafetyInterlock class gates high-impact defense m
 });
 
 test("AST-013C-DO-002 / actual SafetyInterlock class denies critical action without secret clearance", async () => {
-  const { interlock, sql } = createInterlock();
+  const { interlock, sql, env } = await createInterlock();
   const response = await interlock.fetch(new Request("https://safety.internal/evaluate", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -144,7 +164,7 @@ test("AST-013C-DO-002 / actual SafetyInterlock class denies critical action with
 });
 
 test("AST-013C-DO-003 / expired human approval cannot be approved or logged as a decision", async () => {
-  const { interlock, sql } = createInterlock();
+  const { interlock, sql, env } = await createInterlock();
   const originalNow = Date.now;
   let now = 1_700_000_000_000;
   Date.now = () => now;
@@ -169,7 +189,7 @@ test("AST-013C-DO-003 / expired human approval cannot be approved or logged as a
       body: JSON.stringify({
         approval_id: gate.approval_id,
         approved: true,
-        operator: "verified-human-operator-10",
+        operator_token: "invalid.signature.token",
       }),
     }));
     const decision = await decisionResponse.json<any>();
