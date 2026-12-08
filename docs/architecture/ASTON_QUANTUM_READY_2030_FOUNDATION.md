@@ -19,16 +19,18 @@ Two separate workstreams must not be conflated:
 
 ## 2. Repository baseline observed
 
-Read-only source inspection on the current `main` baseline found:
+Read-only inspection found both a legacy Ed25519 assurance path and an existing, incomplete PQC prototype:
 
-- `src/core/aupc-verifier.ts` defines `AupcPublicKeyRecord.algorithm` as the literal `"Ed25519"` and accepts AUPC envelopes whose `algorithm` is `"Ed25519"`.
-- The verifier imports Ed25519 public keys and verifies attestations through the existing attestation module.
-- `src/core/aupc-trust-bundle.ts` defines the trust-bundle root signature algorithm as `"Ed25519"`.
-- The package scripts include proof, verifier, trust-bundle, offline-package, registry, and governance test suites.
-- The package manifest inspected did not declare a dedicated PQC implementation dependency.
-- Repository search did not surface ML-KEM, ML-DSA, or SLH-DSA implementation references.
+- `src/core/aupc-verifier.ts` defines `AupcPublicKeyRecord.algorithm` as `"Ed25519"` and accepts AUPC envelopes whose `algorithm` is `"Ed25519"`.
+- `src/core/aupc-trust-bundle.ts`, `src/core/attestation.ts`, `src/core/signature-adapter.ts`, and the current AUPC/approver flows are Ed25519-specific.
+- `src/crypto/pq.ts` contains WebCrypto calls for ML-DSA-65 and ML-KEM-768, but also silently falls back to ECDSA-P-256 when ML-DSA signing is unavailable. It creates agent keys in-memory and does not implement durable identity/key lifecycle or a corresponding ML-KEM decapsulation workflow.
+- `src/extraction/certificate.ts` attempts ML-DSA-44 by generating a fresh extractable key pair per certificate, but returns only a signature and algorithm label, not a verifiable public-key/key identifier. If that attempt fails, it falls back to HMAC-SHA-256 and uses the static string `default-dev-secret` when `PII_HMAC_SECRET` is absent. HMAC is a shared-secret MAC, not a public-key digital signature. The current implementation therefore must not be represented as a durable, independently verifiable PQC certificate.
+- `src/routes/sovereign.ts` exposes PQ probe, identity-generation, and signing endpoints. Their effective authorization and rate limits require a separate route-level verification; this audit does not assume those routes are public or protected.
+- `wrangler.toml` currently declares `nodejs_compat` but not the `webcrypto_modern_algorithms` compatibility flag mentioned by `src/crypto/pq.ts`. The deployed runtime's actual algorithm support has not been probed in this audit.
+- The inspected `package.json` does not declare a dedicated PQC provider dependency. The prototype relies on runtime WebCrypto algorithm identifiers and runtime extensions.
+- No ML-DSA or ML-KEM conformance test suite, known-answer vectors, independent verifier path, or PQC-specific CI workflow was located in the targeted searches.
 
-This is a targeted source inspection, not a complete SBOM, dependency graph, deployment inventory, or exhaustive cryptographic discovery. A full cryptographic inventory is a Gate 0 deliverable.
+These findings are source-level observations, not a full SBOM, exhaustive code search, runtime probe, penetration test, or deployment inspection. See `ASTON_QUANTUM_READY_2030_Q0_CRYPTO_INVENTORY.md` for the initial gap register.
 
 ## 3. Standards baseline
 
