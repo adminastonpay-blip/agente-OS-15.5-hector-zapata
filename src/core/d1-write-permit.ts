@@ -44,9 +44,8 @@ export async function signD1WritePermit(
       !ID.test(identity.tenant) || !ACTOR.test(identity.actor) ||
       !/^[A-Z][A-Z0-9_]{2,63}$/.test(action.action_type) || !ID.test(action.target_id) ||
       !DIGEST.test(governance.policy_digest) ||
-      (governance.approval_id && !ID.test(governance.approval_id)) ||
-      (governance.approval_digest && !DIGEST.test(governance.approval_digest)) ||
-      (!!governance.approval_id !== !!governance.approval_digest)) {
+      !governance.approval_id || !ID.test(governance.approval_id) ||
+      !governance.approval_digest || !DIGEST.test(governance.approval_digest)) {
     throw new TypeError("d1_write_permit_claims_invalid");
   }
   if (!env.CONTROL_GATE_D1_SIGNING_KEY_PKCS8_B64URL || !env.CONTROL_GATE_D1_KEY_ID) {
@@ -93,12 +92,14 @@ export async function verifyD1WritePermit(
   if (!envelope || !payload || payload.schema !== "aston.control-gate.d1-write-permit.v1" ||
       !ID.test(payload.permit_id) || !ID.test(payload.tenant_id) || !ACTOR.test(payload.actor_id) ||
       !DIGEST.test(payload.action_digest) || !DIGEST.test(payload.policy_digest) ||
-      (payload.approval_digest !== null && !DIGEST.test(payload.approval_digest))) return null;
+      !payload.approval_id || !ID.test(payload.approval_id) ||
+      !payload.approval_digest || !DIGEST.test(payload.approval_digest)) return null;
   try {
     const base64 = env.CONTROL_GATE_D1_PUBLIC_KEY_B64URL.replace(/-/g, "+").replace(/_/g, "/");
     const publicBytes = Uint8Array.from(atob(base64 + "=".repeat((4 - base64.length % 4) % 4)), (c) => c.charCodeAt(0));
     const publicKey = await importEd25519PublicKey(publicBytes);
-    if (!(await verifyAttestation(envelope, publicKey)) ||
+    if ((env.CONTROL_GATE_D1_KEY_ID && envelope.key_id !== env.CONTROL_GATE_D1_KEY_ID) ||
+        !(await verifyAttestation(envelope, publicKey)) ||
         canonicalizeJson(envelope.payload) !== canonicalizeJson(payload)) return null;
     const now = Date.now();
     const issued = Date.parse(payload.issued_at);
