@@ -47,6 +47,7 @@ async function configuredFixture() {
     AUPC_TRUST_REGISTRY: {
       fetch: async (_url: string, init: RequestInit) => {
         const body = JSON.parse(String(init.body));
+        assert.deepEqual(Object.keys(body), ["key_id"], "registry lookup must match the strict key_id-only contract");
         return body.key_id === key.key_id
           ? jsonResponse({ ok: true, key })
           : jsonResponse({ ok: false }, 404);
@@ -76,7 +77,6 @@ async function configuredFixture() {
         schema_version: "1.0.0",
         receipt,
         timestamp_proof: proof,
-        trust_bundle_ref: "regulator-test-root:v1",
       },
     },
   };
@@ -112,6 +112,19 @@ test("malformed request is rejected before contacting trust services", async () 
     tenant_id: "attacker-controlled",
     evidence_package: {},
   }), env, json);
+  assert.equal(response?.status, 400);
+  assert.equal(called, false);
+});
+
+test("rejects unsupported trust_bundle_ref rather than implying bundle selection", async () => {
+  const { env, body } = await configuredFixture();
+  let called = false;
+  env.AUPC_TRUST_REGISTRY.fetch = async () => { called = true; return jsonResponse({}); };
+  const incompatible = {
+    ...body,
+    evidence_package: { ...body.evidence_package, trust_bundle_ref: "unimplemented-root:v1" },
+  };
+  const response = await handleProofVerify("/v1/proof/verify", request(incompatible), env, json);
   assert.equal(response?.status, 400);
   assert.equal(called, false);
 });
