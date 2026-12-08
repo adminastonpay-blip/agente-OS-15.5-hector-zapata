@@ -73,14 +73,19 @@ export async function verifyAupcTimestampProof(
   const evidence = result.evidence;
   if (evidence.receipt_digest_sha256 !== envelopeDigest ||
       evidence.aupc_signature_verified !== true ||
+      evidence.bitcoin_network !== input.policy.network ||
       evidence.timestamp_semantics !== "bitcoin_header_time_estimate" ||
+      typeof evidence.anchor_block_hash !== "string" || !/^[a-f0-9]{64}$/.test(evidence.anchor_block_hash) ||
+      !Number.isSafeInteger(evidence.active_tip_height) ||
+      (evidence.active_tip_height ?? -1) < (evidence.anchor_block_height ?? 0) ||
       !Number.isSafeInteger(evidence.anchor_block_time_unix) ||
       (evidence.anchor_block_time_unix ?? 0) <= 0 ||
       !Number.isSafeInteger(evidence.anchor_block_height) ||
       (evidence.anchor_block_height ?? -1) < 0 ||
       !Number.isSafeInteger(evidence.confirmations_observed) ||
       (evidence.confirmations_observed ?? 0) < evidence.confirmations_required ||
-      evidence.confirmations_required < 1) {
+      evidence.confirmations_required < 1 ||
+      evidence.confirmations_observed !== (evidence.active_tip_height! - evidence.anchor_block_height! + 1)) {
     return { ok: false, verification: "INDETERMINATE", reason: "timestamp_verifier_evidence_incomplete" };
   }
 
