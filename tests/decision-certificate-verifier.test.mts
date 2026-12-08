@@ -17,6 +17,7 @@ async function fixture() {
   const pair = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const publicRaw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey));
   const key: DecisionCertificateTrustKey = {
+    issuer_id: "aston-decision-issuer-1",
     key_id: "aston-decision-key-1",
     algorithm: "Ed25519",
     public_key_raw_b64url: b64url(publicRaw),
@@ -41,6 +42,7 @@ async function fixture() {
     actor: "operator-a",
     issued_at: Date.parse("2026-12-04T12:00:00.000Z"),
     replay_key: "d".repeat(64),
+    issuer_id: key.issuer_id,
     key_id: key.key_id,
     sig_alg: "Ed25519",
   };
@@ -55,7 +57,7 @@ async function fixture() {
     source: "independent-test-timestamp",
   };
   const resolver: DecisionCertificateTrustResolver = {
-    getPublicKey: async (id) => id === key.key_id ? key : null,
+    getPublicKey: async (issuerId, id) => issuerId === key.issuer_id && id === key.key_id ? key : null,
     getTrustedTimestamp: async () => timestamp,
   };
   return { certificate, key, resolver, timestamp };
@@ -144,4 +146,38 @@ test("returns INDETERMINATE when the key registry is unavailable", async () => {
   }, "tenant-a");
   assert.equal(result.verification, "INDETERMINATE");
   assert.equal(result.reason, "key_registry_unavailable");
+});
+
+
+test("requires issuer identity before resolving a signing key", async () => {
+  const { certificate, resolver } = await fixture();
+  const { issuer_id: _issuerId, ...unscoped } = certificate;
+  const result = await verifyDecisionCertificate(unscoped, resolver, "tenant-a");
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "issuer_id_missing");
+});
+
+test("does not resolve a key ID under a different issuer", async () => {
+  const { certificate, resolver } = await fixture();
+  let requestedIssuer = "";
+  const result = await verifyDecisionCertificate(certificate, {
+    ...resolver,
+    getPublicKey: async (issuerId, keyId) => {
+      requestedIssuer = issuerId;
+      return resolver.getPublicKey(issuerId, keyId);
+    },
+  }, "tenant-a");
+  assert.equal(requestedIssuer, "aston-decision-issuer-1");
+  assert.equal(result.verification, "VALID");
+});
+
+test("rejects a trust record returned for another issuer", async () => {
+  const { certificate, resolver, key } = await fixture();
+  const foreignKey = { ...key, issuer_id: "another-issuer" };
+  const result = await verifyDecisionCertificate(certificate, {
+    ...resolver,
+    getPublicKey: async () => foreignKey,
+  }, "tenant-a");
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "key_record_invalid");
 });
