@@ -1,5 +1,7 @@
 import type { Env, Identity } from "../types";
 import type { MissionTokenPayload } from "./mission-token";
+import { canonicalizeJson, sha256Hex } from "./attestation";
+import { signD1WritePermit, type D1WritePermit } from "./d1-write-permit";
 import { RateLimiter } from "./rate-limiter";
 
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
@@ -62,6 +64,101 @@ export class ControlGate {
     }
   }
 
+
+  /**
+   * Authorizes a narrowly-scoped D1 write. Human approvals are verified from the
+   * SafetyInterlock's immutable decision record before a signed permit is issued.
+   */
+  async authorizeD1Write(
+    identity: Identity,
+    action: { action_type: string; target_id: string; payload: unknown },
+    approvalId?: string,
+  ): Promise<
+    | { ok: true; permit: D1WritePermit }
+    | { ok: false; status: 403 | 409 | 503; reason: string; approval_id?: string }
+  > {
+    if (!identity || identity.method === "public" || !identity.actor?.trim() ||
+        !identity.tenant?.trim() || !Array.isArray(identity.roles) ||
+        !action || typeof action.action_type !== "string" ||
+        typeof action.target_id !== "string" || !action.target_id.trim()) {
+      return { ok: false, status: 403, reason: "verified_d1_write_identity_required" };
+    }
+    const safety = this.env.SAFETY;
+    if (!safety) return { ok: false, status: 503, reason: "safety_interlock_unavailable" };
+    const tenantKey = identity.tenant.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 64);
+    const stub = safety.get(safety.idFromName(`${tenantKey}::safety`));
+    const actionDigest = await sha256Hex(canonicalizeJson({
+      action_type: action.action_type, target_id: action.target_id, payload: action.payload,
+    }));
+
+    if (approvalId) {
+      let response: Response;
+      try {
+        response = await stub.fetch("https://safety.internal/approval/verify", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ approval_id: approvalId }),
+        });
+      } catch {
+        return { ok: false, status: 503, reason: "safety_approval_verification_unavailable" };
+      }
+      const evidence = await response.json<{
+        tenant_id?: string; action_digest?: string; policy_digest?: string; approval_digest?: string;
+      }>().catch((): { tenant_id?: string; action_digest?: string; policy_digest?: string; approval_digest?: string } => ({}));
+      if (!response.ok || evidence.tenant_id !== identity.tenant ||
+          evidence.action_digest !== actionDigest ||
+          typeof evidence.policy_digest !== "string" ||
+          typeof evidence.approval_digest !== "string") {
+        return { ok: false, status: response.status === 409 ? 409 : 403, reason: "human_approval_not_verified_for_exact_action" };
+      }
+      try {
+        const permit = await signD1WritePermit(this.env, identity, action, {
+          policy_digest: evidence.policy_digest,
+          approval_id: approvalId,
+          approval_digest: evidence.approval_digest,
+        });
+        return { ok: true, permit };
+      } catch {
+        return { ok: false, status: 503, reason: "control_gate_d1_signing_unavailable" };
+      }
+    }
+
+    let evaluation: Response;
+    try {
+      evaluation = await stub.fetch("https://safety.internal/evaluate", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          action: {
+            tool: "d1_write",
+            args: {
+              action_type: action.action_type,
+              target_id: action.target_id,
+              action_digest: actionDigest,
+            },
+            context: { objective: "authorize one tenant-scoped local D1 write" },
+          },
+          identity,
+        }),
+      });
+    } catch {
+      return { ok: false, status: 503, reason: "safety_policy_evaluation_unavailable" };
+    }
+    const decision = await evaluation.json<{ status?: string; policy?: unknown; approval_id?: string }>()
+      .catch((): { status?: string; policy?: unknown; approval_id?: string } => ({}));
+    if (!evaluation.ok) return { ok: false, status: 503, reason: "safety_policy_evaluation_failed" };
+    if (decision.status === "pending_approval" && decision.approval_id) {
+      return { ok: false, status: 409, reason: "human_approval_required", approval_id: decision.approval_id };
+    }
+    if (decision.status !== "allowed" || !decision.policy) {
+      return { ok: false, status: 403, reason: "safety_policy_denied" };
+    }
+    try {
+      const policyDigest = await sha256Hex(canonicalizeJson(decision.policy));
+      const permit = await signD1WritePermit(this.env, identity, action, { policy_digest: policyDigest });
+      return { ok: true, permit };
+    } catch {
+      return { ok: false, status: 503, reason: "control_gate_d1_signing_unavailable" };
+    }
+  }
 
   async authorizeAction(
     payload: MissionTokenPayload,
