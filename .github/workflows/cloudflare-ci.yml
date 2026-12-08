@@ -91,6 +91,9 @@ jobs:
       - name: AUPC issuance and independent verifier adversarial tests
         run: npm run test:proof
 
+      - name: DecisionCertificate independent trust verification tests
+        run: npm run test:decision-certificate-verifier
+
       - name: Offline OpenTimestamps and Bitcoin anchor adversarial tests
         run: npm run test:ots
 
