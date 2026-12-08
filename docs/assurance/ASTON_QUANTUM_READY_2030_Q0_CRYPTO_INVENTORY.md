@@ -165,3 +165,18 @@ Q0 is complete only when:
 - every finding has an owner, severity, disposition, test requirement, and compatibility plan.
 
 **Decision:** Keep the existing Ed25519 production assurance path unchanged. Treat current PQC code as experimental until the above controls and evidence exist.
+
+## 8. Follow-up call-graph and authorization findings
+
+A second targeted source pass found:
+
+- `buildAndSignCertificate` is called by `src/workflows/certified-extraction.ts` during the `certify-and-persist` workflow step. The workflow constructs an `Identity` object from the workflow payload actor and tenant, with method `apikey` and role `executor`; this source alone does not prove the workflow event producer authenticates or authorizes those fields. The workflow trigger and producer boundary must be traced.
+- `/v1/crypto/identity` and `/v1/crypto/sign` are explicitly listed in `PUBLIC_POST_PATHS` in `src/security/mvsp-access.ts`. `/v1/crypto/pq` is explicitly listed in `PUBLIC_READ_PATHS`. Therefore, these crypto helper endpoints are intentionally available without a verified identity at the central API boundary. They currently generate ephemeral keys and signatures rather than durable trust credentials, but their public exposure still requires abuse/rate-limit and resource-consumption review.
+- `tests/route-authorization-boundary.test.mts` checks central guard ordering and explicit allowlists, but does not establish cryptographic correctness or rate-limit coverage for these endpoints.
+- `src/economy/reputation.ts` generates agent key pairs and stores a passport with a signature; the inspected passport schema does not carry a public-key reference or a trust-registry key ID.
+
+These observations strengthen the need to separate a public cryptographic demonstration endpoint from any privileged identity/signing authority. Do not expose production signing authority through these routes.
+
+## 9. Updated containment recommendation
+
+Before Q0 can close, owners must determine whether the certified-extraction workflow is enabled in any deployed environment and trace its event producer, authorization, tenant provenance, consumers, and downstream trust decisions. Until that is established, do not treat extraction certificates as authoritative proof. The known default HMAC fallback and non-verifiable per-certificate key lifecycle are sufficient to require containment review; they are not by themselves proof of an externally exploitable production vulnerability.
