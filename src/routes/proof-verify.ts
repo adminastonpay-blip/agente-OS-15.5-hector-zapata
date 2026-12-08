@@ -47,15 +47,14 @@ function validRequest(value: unknown): value is {
       value.schema_version !== "1.0.0" ||
       !isRecord(value.evidence_package) ||
       Object.keys(value.evidence_package).some((key) =>
-        !["schema_version", "receipt", "timestamp_proof", "trust_bundle_ref"].includes(key))) {
+        !["schema_version", "receipt", "timestamp_proof"].includes(key))) {
     return false;
   }
   const pkg = value.evidence_package;
   if (pkg.schema_version !== "1.0.0" ||
       !isRecord(pkg.receipt) ||
       !("timestamp_proof" in pkg) ||
-      (pkg.trust_bundle_ref !== undefined &&
-        (typeof pkg.trust_bundle_ref !== "string" || pkg.trust_bundle_ref.length > 256))) {
+      false) {
     return false;
   }
   const payload = pkg.receipt.payload;
@@ -105,10 +104,7 @@ export async function handleProofVerify(
           {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              key_id: keyId,
-              trust_bundle_ref: body.evidence_package.trust_bundle_ref ?? null,
-            }),
+            body: JSON.stringify({ key_id: keyId }),
           },
         );
       } catch {
