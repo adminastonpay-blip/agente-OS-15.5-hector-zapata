@@ -21,7 +21,7 @@ Connect the merged P1 governance components to the P0-style D1 adapter and exerc
 
 - `tests/p1/worker.ts`: isolated local integration Worker. It imports the actual ControlGate, SafetyInterlock class, approver route, D1 permit verifier, AUPC issuance route and AUPC receipt store.
 - `tests/p1/schema.sql`: isolated D1 tables for permit consumption, synthetic markers, adapter evidence and trusted proof records.
-- `tests/p1/full-integration.test.mts`: local Wrangler test runner; generates ephemeral Ed25519 keys, starts the local Worker, executes the flow, verifies AUPC and tests replay/tampering/expiry/tenant isolation/concurrency.
+- `tests/p1/full-integration.test.mts`: local Wrangler test runner; generates ephemeral Ed25519 keys, starts the local Worker, configures the explicit local staging JWT issuer, executes the flow, verifies AUPC and tests replay/tampering/expiry/tenant isolation/concurrency.
 - `.github/workflows/p1-full-integration.yml`: dedicated CI job.
 - `package.json`: `test:p1-full-integration` command.
 
@@ -38,7 +38,7 @@ The integration branch changes `/approval/context` to return the same validated 
 This is deliberately a local integration proof, not a production trust deployment:
 
 - The requester uses the real `resolveIdentity` function with a temporary local API-key credential. The credential is generated only for the test run and is not stored in the repository.
-- The approver identity is an explicit test fixture injected at the `handleDefense` route's already-resolved Access identity boundary. The actual Cloudflare Access RS256 certificate/JWT exchange is not exercised by this local test. The route then issues the real Ed25519 approver JWT and the actual SafetyInterlock Durable Object verifies it.
+- The approver is a synthetic local staging identity, not a Cloudflare Access identity. The isolated test Worker reads the actual pending approval context from the SafetyInterlock SQLite Durable Object, signs a short-lived Ed25519 JWT with the ephemeral local test key, and submits that JWT directly to the Durable Object's `/decide` endpoint. The JWT uses issuer `aston-p1-local-staging-issuer`, audience `aston-safety-interlock`, a 90-second maximum lifetime, approver role, tenant, approval ID and exact action digest. SafetyInterlock verifies the JWT signature and claims using the matching ephemeral public key. Cloudflare Access RS256/JWKS validation and MFA are deliberately not exercised; no MFA claim or real-human authentication is asserted.
 - AUPC signing keys are ephemeral test keys. The independent verifier is the actual ASTON regulator SDK, but its key registry and timestamp provider are supplied by the test runner. The timestamp proof is signed by a separate ephemeral Ed25519 test authority, not by a production external timestamp service.
 - Consequently, a local `VALID` result proves the integrated cryptographic and data-binding path against independent test keys. It does not establish a production key registry, externally trusted timestamp, Cloudflare Access deployment, or external system side effect.
 - The only side effect is an allowlisted synthetic row in a temporary local D1 database.
@@ -53,6 +53,7 @@ This is deliberately a local integration proof, not a production trust deploymen
 - Concurrent use of one fresh permit yields exactly one HTTP 201 and one HTTP 409.
 - D1 final counts are asserted for permit consumptions, markers, adapter evidence and proof records.
 - Temporary Wrangler state and ephemeral key files are removed by test teardown.
+- The local approver JWT is signed only by the ephemeral test key generated for this run; no production key or Cloudflare Access token is used.
 
 ## 6. Execution evidence — verified
 
@@ -102,3 +103,18 @@ This is deliberately a local integration proof, not a production trust deploymen
 - **Deployment:** none performed. No production D1, Durable Object state, secrets, Worker configuration or external payment service was changed.
 
 **Decision:** The local P1 integration milestone is proven. Keep PR #197 draft until engineering review; do not merge or deploy without explicit approval.
+
+
+## 8. Local staging JWT issuer — explicit configuration
+
+The P1 integration harness now names and exercises the local test issuer explicitly:
+
+- Issuer: `aston-p1-local-staging-issuer`.
+- Audience: `aston-safety-interlock`.
+- Algorithm: Ed25519 / JWT `EdDSA`.
+- Lifetime: 90 seconds maximum.
+- Required scope: approver role, tenant ID, pending approval ID and exact action digest.
+- Key lifecycle: generated at test start, written only to the temporary local `.dev.vars` file with mode `0600`, and deleted by teardown.
+- Verification target: the actual SafetyInterlock SQLite Durable Object `/decide` endpoint.
+
+This is a local staging-style test profile only. It does not enable an alternate issuer in production, does not weaken the production route's Cloudflare Access requirement, and does not claim MFA. Do not copy the ephemeral key or issuer configuration into production. A future remote staging deployment must use a separately isolated staging Worker, D1/DO resources and secrets, and must remain labelled `NO_MFA_TEST` until a real identity provider with MFA is configured.
