@@ -57,11 +57,12 @@ test("certificate retrieval is tenant-scoped", async () => {
 });
 
 test("signature payload does not include tenant or actor fields", async () => {
+  const originalDescriptor = Object.getOwnPropertyDescriptor(crypto.subtle, "sign");
   const original = crypto.subtle.sign.bind(crypto.subtle);
   let signedPayload = "";
-  const wrapped = async (...args: Parameters<SubtleCrypto["sign"]>) => {
-    signedPayload = new TextDecoder().decode(args[2] as BufferSource);
-    return original(...args);
+  const wrapped = async (algorithm: AlgorithmIdentifier, key: CryptoKey, data: BufferSource) => {
+    signedPayload = new TextDecoder().decode(data);
+    return original(algorithm, key, data);
   };
   Object.defineProperty(crypto.subtle, "sign", { configurable: true, value: wrapped });
 
@@ -71,7 +72,8 @@ test("signature payload does not include tenant or actor fields", async () => {
       outcome: "allow",
     });
   } finally {
-    delete (crypto.subtle as unknown as { sign?: unknown }).sign;
+    if (originalDescriptor) Object.defineProperty(crypto.subtle, "sign", originalDescriptor);
+    else delete (crypto.subtle as unknown as { sign?: unknown }).sign;
   }
 
   assert.ok(signedPayload.length > 0, "expected the signing path to be exercised");
