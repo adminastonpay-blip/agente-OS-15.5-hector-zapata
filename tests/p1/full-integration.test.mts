@@ -18,7 +18,7 @@ const encoder = new TextEncoder();
 const b64url = (bytes: Uint8Array) => Buffer.from(bytes).toString("base64url");
 const KEY_ID = "aston-p1-local-control-gate";
 const AUPC_KEY_ID = "aston-p1-local-aupc";
-const ISSUER = "aston-p1-local-approver";
+const ISSUER = "aston-p1-local-staging-issuer";
 const TIMESTAMP_SOURCE = "ASTON_P1_LOCAL_INDEPENDENT_TEST_TIMESTAMP";
 
 let tempRoot = "";
