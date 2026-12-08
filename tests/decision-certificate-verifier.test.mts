@@ -84,6 +84,14 @@ test("rejects a certificate whose signed fields were modified", async () => {
   assert.equal(result.reason, "signature_invalid");
 });
 
+test("classifies historical unsigned certificates as INDETERMINATE", async () => {
+  const { certificate, resolver } = await fixture();
+  const { signature: _signature, sig_alg: _algorithm, ...legacy } = certificate;
+  const result = await verifyDecisionCertificate(legacy, resolver, "tenant-a");
+  assert.equal(result.verification, "INDETERMINATE");
+  assert.equal(result.reason, "legacy_certificate");
+});
+
 test("keeps historical certificates without key identity INDETERMINATE", async () => {
   const { certificate, resolver } = await fixture();
   const { key_id: _keyId, ...legacy } = certificate;
