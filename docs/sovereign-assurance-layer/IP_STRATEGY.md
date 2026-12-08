@@ -667,3 +667,20 @@ This verifies signature/builder/source constraints and subject digests within th
 ### Evidence preservation
 
 Retain original artifacts, SHA-256 digests, complete verifier log, workflow definition at the verified commit, verifier/action versions, and retrieval timestamps. Archive artifacts before expiry. Keep private source, signing material, tenant evidence, and internal policies out of customer-facing disclosures.
+
+
+## 20. P1 Local (Staging) cryptographic governance closure — 2026-12-08
+
+**Status: CLOSED — LOCAL STAGING-STYLE VALIDATION ONLY.** This closure records the successful local P1 governance and end-to-end integration evidence. It does not close production identity, external trust, or deployment gates.
+
+- Gobernanza criptográfica Ed25519 probada localmente con 12/12 tests. Cloudflare Access (MFA real) pendiente para producción.
+- The isolated P1 full-integration test passed 1/1 and the independent AUPC SDK verifier returned `VALID` under the test runner's ephemeral trust configuration.
+- The local approver JWT uses issuer `aston-p1-local-staging-issuer`, audience `aston-safety-interlock`, EdDSA/Ed25519, a maximum 90-second lifetime, and claims bound to the approver role, tenant, approval ID, and exact action digest. Invalid signature, issuer, audience, expiry, tenant, and action scope are rejected by the tested paths.
+- The local test exercises the actual SafetyInterlock SQLite Durable Object and the local P1 integration path. Ephemeral keys and local state are created for the test and removed during teardown.
+- The AUPC `VALID` result is scoped to the ephemeral test issuer/key registry and separately signed test timestamp authority. It is not evidence of a production trust root, externally operated timestamp service, Cloudflare Access identity, real MFA, remote staging deployment, or an external real-world side effect.
+- Production approver authentication remains Cloudflare Access-only. Do not add the local issuer to production configuration or relax production identity checks.
+- Production closure remains gated on real Cloudflare Access JWT/JWKS and MFA validation, independently governed AUPC trust roots and timestamp verification, production binding review, and a separately approved deployment plan.
+
+**Evidence references:** P1 governance CI run [#48023393457](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023393457); P1 full integration CI run [#48023393308](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48023393308); local integration evidence report [P1_FULL_INTEGRATION_RESULTS.md](../assurance/P1_FULL_INTEGRATION_RESULTS.md). These references identify the previously recorded test runs; reruns on the current PR head must be recorded separately.
+
+**Decision:** P1 Local (Staging-style) is closed as a cryptographic and integration test milestone. Production P1 remains OPEN. No payment capability, production deployment, Cloudflare Access activation, or production infrastructure change is authorized by this closure.
