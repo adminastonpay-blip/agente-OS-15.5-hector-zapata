@@ -16,7 +16,6 @@ class FakeSqlStorage {
   exec(query: string, ...args: any[]) {
     const q = query.replace(/\s+/g, " ").trim();
     let rows: Row[] = [];
-    this.lastChanges = 0;
 
     if (/^CREATE TABLE|^CREATE TRIGGER/i.test(q)) {
       rows = [];
