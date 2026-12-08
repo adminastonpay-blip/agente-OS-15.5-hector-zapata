@@ -43,11 +43,11 @@ test("SafetyInterlock approver token: verifies Ed25519 signature and exact appro
   assert.equal(await verifySafetyApproverToken(env, token, { ...expected, tenant_id: "other-tenant" }), null);
   assert.equal(await verifySafetyApproverToken(env, token, { ...expected, action_digest: "b".repeat(64) }), null);
 
-  const claims = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
-  const wrongIssuer = await signClaims({ ...claims, iss: "aston-untrusted-issuer" }, pair.privateKey);
-  const wrongAudience = await signClaims({ ...claims, aud: "another-service" }, pair.privateKey);
+  const claimsPayload = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
+  const wrongIssuer = await signClaims({ ...claimsPayload, iss: "aston-untrusted-issuer" }, pair.privateKey);
+  const wrongAudience = await signClaims({ ...claimsPayload, aud: "another-service" }, pair.privateKey);
   const now = Math.floor(Date.now() / 1000);
-  const expired = await signClaims({ ...claims, iat: now - 91, exp: now - 1 }, pair.privateKey);
+  const expired = await signClaims({ ...claimsPayload, iat: now - 91, exp: now - 1 }, pair.privateKey);
   assert.equal(await verifySafetyApproverToken(env, wrongIssuer, expected), null);
   assert.equal(await verifySafetyApproverToken(env, wrongAudience, expected), null);
   assert.equal(await verifySafetyApproverToken(env, expired, expected), null);
