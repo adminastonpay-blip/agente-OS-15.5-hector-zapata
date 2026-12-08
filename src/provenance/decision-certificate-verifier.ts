@@ -119,14 +119,16 @@ export async function verifyDecisionCertificate(
       typeof certificate.decision_id !== "string" || !ID.test(certificate.decision_id) ||
       typeof certificate.tenant !== "string" || !certificate.tenant ||
       typeof certificate.actor !== "string" || !certificate.actor ||
-      typeof certificate.issued_at !== "number" || !Number.isFinite(certificate.issued_at) ||
-      typeof certificate.signature !== "string" || !certificate.signature ||
-      typeof certificate.sig_alg !== "string") {
+      typeof certificate.issued_at !== "number" || !Number.isFinite(certificate.issued_at)) {
     const id = isRecord(certificate) && typeof certificate.decision_id === "string" ? certificate.decision_id : "";
     return makeResult(id, "INVALID", "certificate_malformed");
   }
 
   const decisionId = certificate.decision_id;
+  if (typeof certificate.signature !== "string" || !certificate.signature ||
+      typeof certificate.sig_alg !== "string" || !certificate.sig_alg) {
+    return makeResult(decisionId, "INDETERMINATE", "legacy_certificate");
+  }
   if (expectedTenant !== undefined && certificate.tenant !== expectedTenant) {
     return makeResult(decisionId, "INDETERMINATE", "tenant_mismatch");
   }
