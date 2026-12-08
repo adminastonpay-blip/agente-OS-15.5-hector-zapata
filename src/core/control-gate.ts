@@ -103,7 +103,7 @@ export class ControlGate {
       }
       const evidence = await response.json<{
         tenant_id?: string; action_digest?: string; policy_digest?: string; approval_digest?: string;
-      }>().catch(() => ({}));
+      }>().catch((): { tenant_id?: string; action_digest?: string; policy_digest?: string; approval_digest?: string } => ({}));
       if (!response.ok || evidence.tenant_id !== identity.tenant ||
           evidence.action_digest !== actionDigest ||
           typeof evidence.policy_digest !== "string" ||
@@ -143,7 +143,7 @@ export class ControlGate {
       return { ok: false, status: 503, reason: "safety_policy_evaluation_unavailable" };
     }
     const decision = await evaluation.json<{ status?: string; policy?: unknown; approval_id?: string }>()
-      .catch(() => ({}));
+      .catch((): { status?: string; policy?: unknown; approval_id?: string } => ({}));
     if (!evaluation.ok) return { ok: false, status: 503, reason: "safety_policy_evaluation_failed" };
     if (decision.status === "pending_approval" && decision.approval_id) {
       return { ok: false, status: 409, reason: "human_approval_required", approval_id: decision.approval_id };
