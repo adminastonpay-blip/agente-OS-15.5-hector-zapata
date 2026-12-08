@@ -67,6 +67,9 @@ jobs:
       - name: Provenance certificate characterization tests
         run: npm run test:provenance-characterization
 
+      - name: Isolated post-quantum cryptography laboratory (local workerd only)
+        run: npm run test:quantum-lab
+
       - name: AI Control Gate red-team tests
         run: npm run test:control-gate
 
