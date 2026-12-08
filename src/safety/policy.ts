@@ -92,6 +92,18 @@ export function evaluatePolicy(action: ProposedAction, identity: Identity): Poli
   const risk = riskFromScore(score);
   const reasons: string[] = [];
 
+  // Every D1 write is high impact and requires explicit human approval.
+  if (action.tool === "d1_write") {
+    reasons.push("D1 writes require a tenant-scoped human approval");
+    return {
+      decision: "require_approval",
+      risk: "high",
+      score: Math.max(score, 70),
+      reasons,
+      expires_in_ms: 4 * 60 * 60 * 1000,
+    };
+  }
+
   // Soft tools from defense observe/rate_limit
   if (action.tool === "defense_mitigate") {
     const mode = String(action.args?.mode || "");
