@@ -7,6 +7,12 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const SUBJECT = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,255}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(bytes.byteLength);
+  new Uint8Array(buffer).set(bytes);
+  return buffer;
+}
+
 export interface SafetyApproverClaims {
   iss: string;
   aud: "aston-safety-interlock";
@@ -102,7 +108,8 @@ export async function verifySafetyApproverToken(
         claims.action_digest !== expected.action_digest) return null;
     const publicKey = await importEd25519PublicKey(decode(env.SAFETY_APPROVER_TOKEN_PUBLIC_KEY_B64URL));
     const valid = await crypto.subtle.verify(
-      { name: "Ed25519" }, publicKey, decode(parts[2]), encoder.encode(parts[0] + "." + parts[1]),
+      { name: "Ed25519" }, publicKey, toArrayBuffer(decode(parts[2])),
+      toArrayBuffer(encoder.encode(parts[0] + "." + parts[1])),
     );
     return valid ? claims : null;
   } catch {
