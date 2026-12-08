@@ -10,6 +10,7 @@ import {
   consumeExposure,
 } from "../risk/envelope";
 import { recordDecision } from "../provenance/replay";
+import { decisionCertificateVerificationStatus } from "../provenance/certificate";
 import { getPassport } from "../economy/reputation";
 
 async function savePolicy(env: Env, policy: ReturnType<typeof quotePolicy>) {
@@ -175,10 +176,13 @@ export async function handleRisk(
           run_model: body.run_model === true,
         });
         package_id = pkg.package_id;
-        certificate = pkg.certificate;
+        certificate = pkg.certificate
+          ? { ...pkg.certificate, verification_status: decisionCertificateVerificationStatus(pkg.certificate) }
+          : undefined;
         policy.decision_id = pkg.certificate?.decision_id || pkg.package_id;
       } catch (e: any) {
         console.error("[UNDERWRITE_RECORD]", String(e?.message || e));
+        return json({ ok: false, error: "decision_certificate_issuance_failed" }, 503);
       }
     }
 

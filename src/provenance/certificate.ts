@@ -27,6 +27,13 @@ export interface DecisionCertificate {
   replay_key: string;
 }
 
+export type DecisionCertificateVerificationStatus = "LEGACY_UNVERIFIED" | "INDETERMINATE";
+
+/** Classifies evidence without claiming trust. Signed records remain INDETERMINATE until an independent trust registry is wired. */
+export function decisionCertificateVerificationStatus(cert: Partial<DecisionCertificate>): DecisionCertificateVerificationStatus {
+  return cert.signature && cert.sig_alg ? "INDETERMINATE" : "LEGACY_UNVERIFIED";
+}
+
 export async function issueCertificate(
   env: Env,
   identity: Identity,
@@ -84,20 +91,22 @@ export async function issueCertificate(
   try {
     const keys = await generateAgentIdentity();
     if (keys.signingKeys && "privateKey" in keys.signingKeys) {
-      const payload = canonicalJson({
-        decision_id: cert.decision_id,
-        input_hash: cert.input_hash,
-        context_hash: cert.context_hash,
-        outcome: cert.outcome,
-        replay_key: cert.replay_key,
-        issued_at: cert.issued_at,
-      });
+      // Bind every certificate field, including tenant, actor, policy and evidence hashes.
+      cert.sig_alg = keys.algorithm;
+      const payload = canonicalJson(cert);
       const signed = await signAction((keys.signingKeys as CryptoKeyPair).privateKey, payload);
+      if (signed.alg !== cert.sig_alg) {
+        throw new Error("DecisionCertificate signer algorithm mismatch");
+      }
       cert.signature = signed.signature;
-      cert.sig_alg = signed.alg;
     }
   } catch {
-    /* signature optional if crypto unavailable */
+    // New records must never be persisted as unsigned certificates.
+    throw new Error("DecisionCertificate signing failed; unsigned issuance is denied");
+  }
+
+  if (!cert.signature || !cert.sig_alg) {
+    throw new Error("DecisionCertificate signing failed; unsigned issuance is denied");
   }
 
   await persistCertificate(env, cert);

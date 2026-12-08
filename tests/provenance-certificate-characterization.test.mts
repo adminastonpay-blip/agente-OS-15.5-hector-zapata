@@ -16,7 +16,7 @@ const identity: Identity = {
   clearance: "internal",
 };
 
-test("characterizes current signer-failure behavior: unsigned certificate is still persisted", async () => {
+test("fails closed: signer failure does not persist an unsigned certificate", async () => {
   const originalGenerateKey = crypto.subtle.generateKey.bind(crypto.subtle);
   const persisted: Array<{ sql: string; values: unknown[] }> = [];
 
@@ -38,28 +38,23 @@ test("characterizes current signer-failure behavior: unsigned certificate is sti
       throw new Error("characterization: signer unavailable");
     }) as typeof crypto.subtle.generateKey;
 
-    const certificate = await issueCertificate(
-      { DB } as unknown as Env,
-      identity,
-      {
-        question: "Can the current issuer persist without a signature?",
-        outcome: "Characterization only",
-        evidence: [{ source: "synthetic-test", value: 1 }],
-        policy_version: "test-policy-v1",
-        ontology_version: "test-ontology-v1",
-        model: "test-model",
-      }
+    await assert.rejects(
+      issueCertificate(
+        { DB } as unknown as Env,
+        identity,
+        {
+          question: "Can the current issuer persist without a signature?",
+          outcome: "Characterization only",
+          evidence: [{ source: "synthetic-test", value: 1 }],
+          policy_version: "test-policy-v1",
+          ontology_version: "test-ontology-v1",
+          model: "test-model",
+        }
+      ),
+      /unsigned issuance is denied/
     );
 
-    assert.equal(certificate.signature, undefined);
-    assert.equal(certificate.sig_alg, undefined);
-    assert.equal(persisted.length, 1);
-    assert.match(persisted[0].sql, /INSERT OR REPLACE INTO decision_certificates/);
-
-    const storedPayload = JSON.parse(String(persisted[0].values[3]));
-    assert.equal(storedPayload.decision_id, certificate.decision_id);
-    assert.equal(storedPayload.signature, undefined);
-    assert.equal(storedPayload.sig_alg, undefined);
+    assert.equal(persisted.length, 0);
   } finally {
     crypto.subtle.generateKey = originalGenerateKey;
   }
