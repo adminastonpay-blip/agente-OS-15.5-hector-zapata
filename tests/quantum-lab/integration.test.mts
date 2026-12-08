@@ -25,7 +25,7 @@ before(async () => {
   const wranglerBin = `${root}/node_modules/wrangler/bin/wrangler.js`;
   worker = spawn(process.execPath, [
     wranglerBin, "dev", "--local", "--config", "wrangler.quantum-lab.toml",
-    "--ip", "127.0.0.1", "--port", String(port), "--inspector-port", "0",
+    "--ip", "127.0.0.1", "--port", String(port),
   ], {
     cwd: root,
     env: { ...process.env, WRANGLER_SEND_METRICS: "false" },
