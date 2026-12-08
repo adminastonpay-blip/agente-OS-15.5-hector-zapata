@@ -128,7 +128,7 @@ export class ControlGate {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({
           action: {
-            tool: "write",
+            tool: "d1_write",
             args: {
               action_type: action.action_type,
               target_id: action.target_id,
