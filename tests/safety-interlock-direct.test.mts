@@ -202,3 +202,28 @@ test("AST-013C-DO-003 / expired human approval cannot be approved or logged as a
     Date.now = originalNow;
   }
 });
+
+
+test("AST-013C-DO-004 / SafetyInterlock rejects unsigned or tampered operator tokens fail-closed", async () => {
+  const { interlock, sql } = await createInterlock();
+  const evaluate = await interlock.fetch(new Request("https://safety.internal/evaluate", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      action: { tool: "defense_mitigate", args: { mode: "block_ip", ip: "192.0.2.12" } },
+      identity,
+    }),
+  }));
+  const gate = await evaluate.json<any>();
+  const unsigned = await interlock.fetch(new Request("https://safety.internal/decide", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator: "fake-human" }),
+  }));
+  assert.equal(unsigned.status, 401);
+  const tampered = await interlock.fetch(new Request("https://safety.internal/decide", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator_token: "eyJhbGciOiJFZERTQSIsInR5cCI6IkpXVCJ9.e30.invalid" }),
+  }));
+  assert.equal(tampered.status, 401);
+  assert.equal(sql.pending.get(gate.approval_id)?.status, "pending");
+  assert.equal(sql.logs.length, 1);
+});
