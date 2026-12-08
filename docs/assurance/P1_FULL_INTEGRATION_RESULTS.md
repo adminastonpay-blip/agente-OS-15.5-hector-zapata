@@ -56,8 +56,8 @@ This is deliberately a local integration proof, not a production trust deploymen
 
 ## 6. Execution evidence — verified
 
-**PR head:** `6921055dd4f5f405d8fe24b2844a45abfb06680a`  
-**GitHub Actions:** [P1 full integration run #48019308380](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019308380/job/147316162819)  
+**PR head:** `a448ea1e9a0303ebae5c2c1836e3f1a13f8069b1`  
+**GitHub Actions:** [P1 full integration run #48019593574](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019593574/job/147317083328)  
 **Job:** `p1-full-integration` — success  
 **Runtime:** Node `v22.23.5`, npm `10.9.9`, Wrangler local/workerd-backed test harness  
 **TypeScript:** `npm run check` — pass  
@@ -69,12 +69,12 @@ This is deliberately a local integration proof, not a production trust deploymen
 - Full execution: `EXECUTED`.
 - AUPC independent SDK result: `VALID`.
 - Timestamp provider: `ASTON_P1_LOCAL_INDEPENDENT_TEST_TIMESTAMP` (separate ephemeral test authority, not an external production authority).
-- Operation ID: `907da510-bc0b-4931-8aa6-df7a0a9a27e6`
-- Permit ID: `170fedd6-5b94-4727-9bff-a9214dc937d1`
-- Approval ID: `apr_13debbd5-d5bd-4b30-8436-f73b55fd19c1`
-- Trace ID: `0d5d2c1e-d636-4c0d-aedc-443c133b8da9`
-- Adapter result digest: `eff791c17c5e4d06ec6632ae1d1db5e8e4d02b9301418bdc878356d2bed9e82a`
-- AUPC payload digest: `d17acc167eeb7a25d1ab1fa5f526c902c9dd4820e5f466a168c7f675f6ec8e71`
+- Operation ID: `aed710a1-b51f-479a-b0ca-fde69e19b36c`
+- Permit ID: `22f9b280-abdc-441e-82d0-a78da34d6f5d`
+- Approval ID: `apr_7c5eacd7-656e-4e6d-b635-6e3d3a8daaa5`
+- Trace ID: `277f4119-cd93-40b2-8837-fcd436b4484c`
+- Adapter result digest: `9ee799667353dd2c9d385076ff9955f4d05523009c97ea8f5243f391ddc14836`
+- AUPC payload digest: `4efa607603c91cfe1bcc95fac8a6c60e91d3690afb3146c45a67a76b7037bba8`
 
 ### Negative and concurrency checks
 
@@ -89,8 +89,8 @@ This is deliberately a local integration proof, not a production trust deploymen
 
 ### Supporting checks
 
-- P1 governance contracts: [run #48019308193](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019308193/job/147316132779) — success.
-- P0 local D1 regression: [run #48019312905](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019312905/job/147316240702) — success.
+- P1 governance contracts: [run #48019593469](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019593469/job/147316132779) — success.
+- P0 local D1 regression: [run #48019593510](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019593510/job/147316240702) — success.
 - Strict staging type validation: both validation jobs succeeded on this head.
 - Secret-history scan, dependency audit, SBOM/Worker bundle and RAG isolation checks: success.
 
