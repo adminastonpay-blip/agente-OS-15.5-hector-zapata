@@ -8,7 +8,7 @@ test("DEFENSE-APPROVAL-ACTOR-001 / non-approver identities cannot issue human de
   let safetyCalls = 0;
   const identity = {
     actor: "verified-operator-17", method: "access", tenant: "tenant-alpha",
-    roles: ["approver"], clearance: "internal",
+    roles: ["executor"], clearance: "internal",
   } as any;
   const env = { SAFETY: { idFromName(name: string) { return name; }, get() {
     return { async fetch() { safetyCalls += 1; return Response.json({ status: "approved" }); } };
@@ -31,7 +31,7 @@ test("DEFENSE-APPROVAL-INPUT-002 / malformed approval values fail closed before 
     actor: "verified-operator-17",
     method: "access",
     tenant: "tenant-alpha",
-    roles: ["executor"],
+    roles: ["approver"],
     clearance: "internal",
   } as any;
   const env = {
