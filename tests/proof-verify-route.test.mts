@@ -116,6 +116,19 @@ test("malformed request is rejected before contacting trust services", async () 
   assert.equal(called, false);
 });
 
+test("rejects unsupported trust_bundle_ref rather than implying bundle selection", async () => {
+  const { env, body } = await configuredFixture();
+  let called = false;
+  env.AUPC_TRUST_REGISTRY.fetch = async () => { called = true; return jsonResponse({}); };
+  const incompatible = {
+    ...body,
+    evidence_package: { ...body.evidence_package, trust_bundle_ref: "unimplemented-root:v1" },
+  };
+  const response = await handleProofVerify("/v1/proof/verify", request(incompatible), env, json);
+  assert.equal(response?.status, 400);
+  assert.equal(called, false);
+});
+
 test("unsupported methods return 405", async () => {
   const response = await handleProofVerify("/v1/proof/verify", request(null, "GET"), {} as any, json);
   assert.equal(response?.status, 405);
