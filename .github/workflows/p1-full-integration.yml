@@ -1,0 +1,61 @@
+name: ASTON P1 Full Governance and AUPC Integration
+
+on:
+  pull_request:
+    paths:
+      - "src/core/control-gate.ts"
+      - "src/core/d1-write-permit.ts"
+      - "src/core/safety-approver-token.ts"
+      - "src/do/safety-interlock.ts"
+      - "src/do/aupc-receipt-store.ts"
+      - "src/routes/defense.ts"
+      - "src/routes/proof.ts"
+      - "src/sdk/independent-regulator.ts"
+      - "tests/p1/**"
+      - "package.json"
+      - ".github/workflows/p1-full-integration.yml"
+  push:
+    branches: [main]
+    paths:
+      - "src/core/control-gate.ts"
+      - "src/core/d1-write-permit.ts"
+      - "src/core/safety-approver-token.ts"
+      - "src/do/safety-interlock.ts"
+      - "src/do/aupc-receipt-store.ts"
+      - "src/routes/defense.ts"
+      - "src/routes/proof.ts"
+      - "src/sdk/independent-regulator.ts"
+      - "tests/p1/**"
+      - "package.json"
+      - ".github/workflows/p1-full-integration.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aston-p1-full-integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  p1-full-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: TypeScript source check
+        run: npm run check
+
+      - name: Run actual SafetyInterlock SQLite DO, local D1 adapter, AUPC issuance and independent verifier
+        run: npm run test:p1-full-integration
