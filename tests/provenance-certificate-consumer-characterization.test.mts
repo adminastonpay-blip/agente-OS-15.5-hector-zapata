@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { handleProvenance } from "../src/routes/provenance.ts";
+import { decisionCertificateVerificationStatus } from "../src/provenance/certificate.ts";
 import type { Env, Identity } from "../src/types.ts";
 
 const identity: Identity = {
@@ -71,8 +72,7 @@ test("characterizes package retrieval: stored legacy certificate is returned wit
   assert.equal(response.status, 200);
   const body = await response.json() as { ok: boolean; package: typeof pkg };
   assert.equal(body.ok, true);
-  assert.deepEqual(body.package.certificate, legacyCertificate);
-  assert.equal("verification_status" in body.package.certificate, false);
+  assert.deepEqual(body.package.certificate, { ...legacyCertificate, verification_status: "LEGACY_UNVERIFIED" });
   assert.match(mock.inspect().sql, /WHERE id = \? AND tenant = \?/);
   assert.deepEqual(mock.inspect().values, ["pkg_legacy_unsigned", "tenant-consumer-a"]);
 });
@@ -91,8 +91,7 @@ test("characterizes certificate retrieval: unsigned historical record remains re
   assert.equal(response.status, 200);
   const body = await response.json() as { ok: boolean; certificate: typeof legacyCertificate };
   assert.equal(body.ok, true);
-  assert.deepEqual(body.certificate, legacyCertificate);
-  assert.equal("verification_status" in body.certificate, false);
+  assert.deepEqual(body.certificate, { ...legacyCertificate, verification_status: "LEGACY_UNVERIFIED" });
   assert.match(mock.inspect().sql, /WHERE id = \? AND tenant = \?/);
   assert.deepEqual(mock.inspect().values, ["dec_legacy_unsigned", "tenant-consumer-a"]);
 });
@@ -111,4 +110,16 @@ test("characterizes tenant isolation: certificate from another tenant is not ret
   assert.equal(response.status, 404);
   assert.deepEqual(await response.json(), { ok: false, error: "not found" });
   assert.deepEqual(mock.inspect().values, ["dec_legacy_unsigned", "tenant-consumer-a"]);
+});
+
+
+test("signed certificates remain indeterminate until an independent trust registry verifies them", () => {
+  assert.equal(
+    decisionCertificateVerificationStatus({
+      decision_id: "dec_signed_but_unanchored",
+      signature: "synthetic-signature",
+      sig_alg: "Ed25519",
+    }),
+    "INDETERMINATE"
+  );
 });
