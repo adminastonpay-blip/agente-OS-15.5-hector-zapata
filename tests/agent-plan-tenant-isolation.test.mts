@@ -7,6 +7,7 @@ const alphaPlan = {
   tenant: "tenant-alpha",
   agent_id: "agent-alpha",
   goal: "alpha confidential plan",
+  created_by: "actor-tenant-alpha",
   status: "pending_approval",
   budget_calls: 5,
   budget_cost: 10,
@@ -32,6 +33,9 @@ function fixtureDb() {
         bind(...values: unknown[]) { args = values; return statement; },
         async all() {
           calls.push({ kind: "all", sql, args });
+          if (sql.includes("FROM access_policies")) {
+            return { results: [{ id: "policy-agent-plan-approver", role: "*", object_type: "agent_plan", action: "execute", purpose: "agent", clearance: "*", effect: "allow" }] };
+          }
           if (sql.includes("FROM agent_plans")) {
             return { results: args[0] === "tenant-alpha" ? [alphaPlan] : [] };
           }
@@ -114,4 +118,16 @@ test("AGENT-TEN-04 / missing tenant scope returns no plans and cannot resolve a 
   const { DB } = fixtureDb();
   assert.deepEqual(await listPlans({ DB } as any, identity("") as any), []);
   assert.equal(await getPlanDetail({ DB } as any, identity("") as any, "plan-shared-id"), null);
+});
+
+
+test("AGENT-APPROVAL-SELF-01 / plan creator cannot approve their own plan", async () => {
+  const { DB, calls } = fixtureDb();
+  await assert.rejects(
+    () => approvePlan({ DB } as any, identity("tenant-alpha", ["agent_approver"]) as any,
+      "plan-shared-id", { approve: true, reason: "self approval attempt" }),
+    /requester_cannot_approve_own_plan/,
+  );
+  assert.equal(calls.some((call) => call.kind === "run" &&
+    (call.sql.includes("INSERT INTO agent_plan_approvals") || call.sql.includes("UPDATE agent_plans"))), false);
 });
