@@ -164,7 +164,7 @@ export async function handleDefense(
     }
     const context = await contextResponse.json<{
       approval_id?: string; tenant_id?: string; action_digest?: string; expires_at?: number;
-    }>().catch(() => ({}));
+    }>().catch((): { approval_id?: string; tenant_id?: string; action_digest?: string; expires_at?: number } => ({}));
     if (!contextResponse.ok || context.approval_id !== approval_id ||
         context.tenant_id !== identity.tenant ||
         typeof context.action_digest !== "string" ||
