@@ -129,5 +129,5 @@ test("fails closed when timestamp verification throws", async () => {
     },
   });
 
-  await assert.rejects(() => resolver.getTrustedTimestamp(certificate));
+  assert.equal(await resolver.getTrustedTimestamp(certificate), null);
 });
