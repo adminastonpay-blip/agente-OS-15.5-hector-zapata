@@ -1,6 +1,6 @@
 # ASTON P1 Full Governance Integration — Execution Results
 
-**Status: IMPLEMENTED — LOCAL END-TO-END CI VERIFICATION PENDING**  
+**Status: PASS — LOCAL END-TO-END INTEGRATION VERIFIED IN CI**  
 **Branch:** `p1/full-governance-d1-aupc-integration`  
 **Scope:** isolated local Wrangler/workerd + SQLite Durable Objects + local D1 only.
 
@@ -54,22 +54,51 @@ This is deliberately a local integration proof, not a production trust deploymen
 - D1 final counts are asserted for permit consumptions, markers, adapter evidence and proof records.
 - Temporary Wrangler state and ephemeral key files are removed by test teardown.
 
-## 6. Execution evidence
+## 6. Execution evidence — verified
 
-CI has not yet reported for this branch at the time this document was authored. No test count, digest, successful run, or P1 closure is claimed until the GitHub Actions logs are inspected.
+**PR head:** `6921055dd4f5f405d8fe24b2844a45abfb06680a`  
+**GitHub Actions:** [P1 full integration run #48019308380](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019308380/job/147316162819)  
+**Job:** `p1-full-integration` — success  
+**Runtime:** Node `v22.23.5`, npm `10.9.9`, Wrangler local/workerd-backed test harness  
+**TypeScript:** `npm run check` — pass  
+**Test command:** `npm run test:p1-full-integration` — pass
 
-After CI, append:
-- commit SHA and workflow/job URLs;
-- exact test counts and exit status;
-- result digest and AUPC payload digest from `P1_FULL_RESULT`;
-- independent verification status and timestamp provider type;
-- replay/concurrency HTTP statuses;
-- final D1 row counts and cleanup confirmation.
+### Exact result
+
+- Test cases: 1 integration test; 1 passed, 0 failed.
+- Full execution: `EXECUTED`.
+- AUPC independent SDK result: `VALID`.
+- Timestamp provider: `ASTON_P1_LOCAL_INDEPENDENT_TEST_TIMESTAMP` (separate ephemeral test authority, not an external production authority).
+- Operation ID: `907da510-bc0b-4931-8aa6-df7a0a9a27e6`
+- Permit ID: `170fedd6-5b94-4727-9bff-a9214dc937d1`
+- Approval ID: `apr_13debbd5-d5bd-4b30-8436-f73b55fd19c1`
+- Trace ID: `0d5d2c1e-d636-4c0d-aedc-443c133b8da9`
+- Adapter result digest: `eff791c17c5e4d06ec6632ae1d1db5e8e4d02b9301418bdc878356d2bed9e82a`
+- AUPC payload digest: `d17acc167eeb7a25d1ab1fa5f526c902c9dd4820e5f466a168c7f675f6ec8e71`
+
+### Negative and concurrency checks
+
+- Sequential permit replay: HTTP 409.
+- Concurrent replay of one fresh permit: exactly one HTTP 201 and one HTTP 409.
+- Modified action payload: HTTP 403.
+- Invalid permit signature: HTTP 403.
+- Expired permit: HTTP 403.
+- Wrong-tenant permit: HTTP 403.
+- Final local D1 counts: 2 permit consumptions, 2 synthetic markers, 2 adapter evidence records, 2 proof-source records. The first row set belongs to the complete AUPC flow; the second belongs to the successful winner of the concurrent replay test.
+- Test teardown completed successfully; temporary Wrangler state, local D1 persistence and ephemeral key files were removed.
+
+### Supporting checks
+
+- P1 governance contracts: [run #48019308193](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019308193/job/147316132779) — success.
+- P0 local D1 regression: [run #48019312905](https://github.com/adminastonpay-blip/agente-OS-15.5-hector-zapata/actions/runs/48019312905/job/147316240702) — success.
+- Strict staging type validation: both validation jobs succeeded on this head.
+- Secret-history scan, dependency audit, SBOM/Worker bundle and RAG isolation checks: success.
 
 ## 7. Closure decision
 
-- **Local P1 end-to-end integration:** pending CI evidence.
-- **Production P1 assurance:** not established by this local test. It requires actual Cloudflare Access approver authentication, independently administered AUPC trust roots, an independently operated timestamp/transparency verifier, production binding review and a separately approved deployment plan.
-- **Stripe/USDC:** remain out of scope until the local integration is green and a separate payment-security review is completed.
+- **P1 Fase 2 — local end-to-end integration:** PASS. The real ControlGate, SafetyInterlock SQLite Durable Object, D1 adapter, AUPC issuance route, AUPC receipt-store Durable Object and independent regulator SDK were exercised together in the local CI run.
+- **Production P1 assurance:** remains a separate deployment gate, not claimed closed by this test. It requires actual Cloudflare Access approver JWT validation end to end, independently administered AUPC trust roots, an independently operated timestamp/transparency verifier, production binding review and a separately approved deployment plan.
+- **Payments:** Stripe/USDC remain untouched and out of scope until the production trust and payment-security gates are separately reviewed.
+- **Deployment:** none performed. No production D1, Durable Object state, secrets, Worker configuration or external payment service was changed.
 
-Do not merge this integration PR or deploy it to production until the workflow is green and the report has been updated from actual CI logs.
+**Decision:** The local P1 integration milestone is proven. Keep PR #197 draft until engineering review; do not merge or deploy without explicit approval.
