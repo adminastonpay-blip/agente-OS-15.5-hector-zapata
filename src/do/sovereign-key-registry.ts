@@ -54,6 +54,7 @@ interface StoredEvent {
 }
 
 interface ProjectedKey {
+  issuer_id: string;
   key_id: string;
   algorithm: "Ed25519";
   public_key_raw_b64url: string;
@@ -144,7 +145,7 @@ function commandForDigest(event: RegistryEvent): Record<string, unknown> {
 }
 
 function validateTransition(history: RegistryEvent[], next: RegistryEvent): boolean {
-  const keyEvents = history.filter((event) => event.key_id === next.key_id);
+  const keyEvents = history.filter((event) => event.issuer_id === next.issuer_id && event.key_id === next.key_id);
   if (next.event_type === "KEY_REGISTERED") return keyEvents.length === 0;
   if (!keyEvents.some((event) => event.event_type === "KEY_REGISTERED")) return false;
   if (next.event_type === "KEY_ACTIVATED") return !keyEvents.some((event) => ["KEY_ACTIVATED", "KEY_RETIRED", "KEY_REVOKED"].includes(event.event_type));
@@ -153,8 +154,8 @@ function validateTransition(history: RegistryEvent[], next: RegistryEvent): bool
   return !keyEvents.some((event) => event.event_type === "KEY_COMPROMISE_DECLARED");
 }
 
-function project(events: RegistryEvent[], keyId: string): ProjectedKey | null {
-  const history = events.filter((event) => event.key_id === keyId);
+function project(events: RegistryEvent[], issuerId: string, keyId: string): ProjectedKey | null {
+  const history = events.filter((event) => event.issuer_id === issuerId && event.key_id === keyId);
   if (!history.length) return null;
   const registered = history.find((event) => event.event_type === "KEY_REGISTERED");
   if (!registered?.public_key) throw new Error("registry_key_history_incomplete");
@@ -191,6 +192,7 @@ function project(events: RegistryEvent[], keyId: string): ProjectedKey | null {
   }
   if (!activatedAt) throw new Error("registry_key_not_activated");
   return {
+    issuer_id: issuerId,
     key_id: keyId,
     algorithm: registered.public_key.algorithm,
     public_key_raw_b64url: registered.public_key.public_key_raw_b64url,
@@ -221,8 +223,8 @@ export class SovereignKeyRegistry {
         event_json TEXT NOT NULL
       )
     `);
-    this.sql.exec(`CREATE INDEX IF NOT EXISTS idx_aupc_registry_key_version
-      ON aupc_registry_events (key_id, version)`);
+    this.sql.exec(`CREATE INDEX IF NOT EXISTS idx_aupc_registry_issuer_key_version
+      ON aupc_registry_events (issuer_id, key_id, version)`);
     this.sql.exec(`CREATE TRIGGER IF NOT EXISTS aupc_registry_events_no_update
       BEFORE UPDATE ON aupc_registry_events BEGIN
         SELECT RAISE(ABORT, 'aupc_registry_events_are_append_only');
@@ -273,7 +275,7 @@ export class SovereignKeyRegistry {
             (latest && Date.parse(body.recorded_at) < Date.parse(latest.recorded_at))) {
           return Response.json({ ok: false, error: "registry_sequence_conflict" }, { status: 409 });
         }
-        if (latest && (body.registry_id !== latest.registry_id || body.issuer_id !== latest.issuer_id)) {
+        if (latest && body.registry_id !== latest.registry_id) {
           return Response.json({ ok: false, error: "registry_scope_mismatch" }, { status: 409 });
         }
         if (await sha256(canonical(commandForDigest(body))) !== body.approval.command_digest) {
@@ -309,15 +311,23 @@ export class SovereignKeyRegistry {
       }
     }
 
-    if (request.method === "POST" && url.pathname === "/v1/keys/resolve") {
+    if (request.method === "POST" && (url.pathname === "/v1/keys/resolve" || url.pathname === "/v2/keys/resolve")) {
       const body = await request.json<unknown>().catch(() => null);
-      if (!isRecord(body) || Object.keys(body).some((key) => key !== "key_id") ||
-          typeof body.key_id !== "string" || !ID.test(body.key_id)) {
+      const issuerScoped = url.pathname === "/v2/keys/resolve";
+      const allowedKeys = issuerScoped ? ["issuer_id", "key_id"] : ["key_id"];
+      if (!isRecord(body) || Object.keys(body).some((key) => !allowedKeys.includes(key)) ||
+          typeof body.key_id !== "string" || !ID.test(body.key_id) ||
+          (issuerScoped && (typeof body.issuer_id !== "string" || !ID.test(body.issuer_id)))) {
         return Response.json({ ok: false, error: "invalid_key_lookup" }, { status: 400 });
       }
       try {
         const history = await this.readHistory();
-        const key = project(history, body.key_id);
+        const matchingIssuers = [...new Set(history.filter((event) => event.key_id === body.key_id).map((event) => event.issuer_id))];
+        if (!issuerScoped && matchingIssuers.length > 1) {
+          return Response.json({ ok: false, error: "key_lookup_ambiguous_issuer" }, { status: 409 });
+        }
+        const issuerId = issuerScoped ? body.issuer_id as string : matchingIssuers[0];
+        const key = issuerId ? project(history, issuerId, body.key_id) : null;
         if (!key) return Response.json({ ok: false, error: "key_unknown" }, { status: 404 });
         const last = history[history.length - 1];
         return Response.json({
