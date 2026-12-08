@@ -146,6 +146,19 @@ test("never maps an incomplete VALID verifier result to verified timestamp", asy
   });
 });
 
+test("rejects VALID evidence with inconsistent Bitcoin confirmation arithmetic", async () => {
+  const { input, receiptDigestSha256 } = await fixture();
+  const forged = validResult(receiptDigestSha256);
+  if (forged.verification !== "VALID") throw new Error("fixture_invalid");
+  forged.evidence.confirmations_observed = 99;
+  const result = await verifyAupcTimestampProof(input, async () => forged);
+  assert.deepEqual(result, {
+    ok: false,
+    verification: "INDETERMINATE",
+    reason: "timestamp_verifier_evidence_incomplete",
+  });
+});
+
 test("preserves an INVALID cryptographic OTS result", async () => {
   const { input } = await fixture();
   const result = await verifyAupcTimestampProof(input, async () => ({
