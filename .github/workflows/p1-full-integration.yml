@@ -5,6 +5,7 @@ on:
     paths:
       - "src/core/control-gate.ts"
       - "src/core/d1-write-permit.ts"
+      - "src/core/attestation.ts"
       - "src/core/safety-approver-token.ts"
       - "src/do/safety-interlock.ts"
       - "src/do/aupc-receipt-store.ts"
@@ -19,6 +20,7 @@ on:
     paths:
       - "src/core/control-gate.ts"
       - "src/core/d1-write-permit.ts"
+      - "src/core/attestation.ts"
       - "src/core/safety-approver-token.ts"
       - "src/do/safety-interlock.ts"
       - "src/do/aupc-receipt-store.ts"
