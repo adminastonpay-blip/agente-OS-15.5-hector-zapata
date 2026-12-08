@@ -73,7 +73,7 @@ test("characterizes package retrieval: stored legacy certificate is returned wit
   assert.equal(body.ok, true);
   assert.deepEqual(body.package.certificate, legacyCertificate);
   assert.equal("verification_status" in body.package.certificate, false);
-  assert.match(mock.inspect().sql, /WHERE id = \\? AND tenant = \\?/);
+  assert.match(mock.inspect().sql, /WHERE id = \? AND tenant = \?/);
   assert.deepEqual(mock.inspect().values, ["pkg_legacy_unsigned", "tenant-consumer-a"]);
 });
 
@@ -93,7 +93,7 @@ test("characterizes certificate retrieval: unsigned historical record remains re
   assert.equal(body.ok, true);
   assert.deepEqual(body.certificate, legacyCertificate);
   assert.equal("verification_status" in body.certificate, false);
-  assert.match(mock.inspect().sql, /WHERE id = \\? AND tenant = \\?/);
+  assert.match(mock.inspect().sql, /WHERE id = \? AND tenant = \?/);
   assert.deepEqual(mock.inspect().values, ["dec_legacy_unsigned", "tenant-consumer-a"]);
 });
 
