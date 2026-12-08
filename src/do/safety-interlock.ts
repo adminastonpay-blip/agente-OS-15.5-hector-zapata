@@ -226,6 +226,27 @@ export class SafetyInterlock {
       });
     }
 
+    if (u.pathname === "/approval/context" && req.method === "POST") {
+      const body = await req.json<{ approval_id?: string }>().catch(() => null);
+      if (!body || typeof body.approval_id !== "string" || !body.approval_id.trim()) {
+        return Response.json({ error: "invalid_approval_reference" }, { status: 400 });
+      }
+      const row = this.sql.exec("SELECT action_json, identity_json, expires_at, status FROM pending_approvals WHERE id = ?", body.approval_id)
+        .toArray()[0] as any;
+      if (!row) return Response.json({ error: "approval_not_found" }, { status: 404 });
+      if (row.status !== "pending" || Date.now() >= Number(row.expires_at)) {
+        return Response.json({ error: "approval_not_pending_or_expired" }, { status: 409 });
+      }
+      const identity = JSON.parse(row.identity_json) as Identity;
+      const action = JSON.parse(row.action_json) as ProposedAction;
+      return Response.json({
+        approval_id: body.approval_id,
+        tenant_id: identity.tenant,
+        action_digest: await sha256Hex(canonicalizeJson(action)),
+        expires_at: Number(row.expires_at),
+      });
+    }
+
     if (u.pathname === "/decide" && req.method === "POST") {
       const body = await req.json<{ approval_id?: string; approved?: boolean; operator_token?: string }>().catch(() => null);
       if (!body || typeof body.approval_id !== "string" || typeof body.approved !== "boolean" ||
