@@ -466,6 +466,9 @@ export class SafetyInterlock {
     });
     if (!verified) return { error: "approver_token_invalid_or_untrusted", status: 401 };
     const operator = verified.sub;
+    if (approved && (typeof originalIdentity.actor !== "string" || !originalIdentity.actor.trim())) {
+      return { error: "requester_identity_missing", status: 403 };
+    }
     if (approved && operator === originalIdentity.actor) {
       return { error: "requester_cannot_approve_own_action", status: 403 };
     }
