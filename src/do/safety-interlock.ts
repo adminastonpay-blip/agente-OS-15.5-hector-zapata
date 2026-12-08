@@ -15,6 +15,8 @@ import { evaluatePolicy, type ProposedAction, type PolicyResult } from "../safet
 import { emitLineage } from "../lineage";
 import { hashAuditRecord, verifyAuditChain } from "../security/audit-chain";
 import { sha256Hex, writeImmutableCheckpoint, verifyExternalOtsAnchor } from "../security/audit-anchor";
+import { canonicalizeJson } from "../core/attestation";
+import { verifySafetyApproverToken } from "../core/safety-approver-token";
 
 export class SafetyInterlock {
   private state: DurableObjectState;
@@ -225,12 +227,12 @@ export class SafetyInterlock {
     }
 
     if (u.pathname === "/decide" && req.method === "POST") {
-      const { approval_id, approved, operator } = await req.json<{
-        approval_id: string;
-        approved: boolean;
-        operator: string;
-      }>();
-      return Response.json(await this.decide(approval_id, approved, operator));
+      const body = await req.json<{ approval_id?: string; approved?: boolean; operator_token?: string }>().catch(() => null);
+      if (!body || typeof body.approval_id !== "string" || typeof body.approved !== "boolean" ||
+          typeof body.operator_token !== "string") {
+        return Response.json({ error: "signed_operator_token_required", status: 401 }, { status: 401 });
+      }
+      return Response.json(await this.decide(body.approval_id, body.approved, body.operator_token));
     }
 
     if (u.pathname === "/sandbox/exec" && req.method === "POST") {
@@ -382,23 +384,36 @@ export class SafetyInterlock {
     };
   }
 
-  private async decide(approvalId: string, approved: boolean, operator: string) {
+  private async decide(approvalId: string, approved: boolean, operatorToken: string) {
     const row = this.sql
       .exec(`SELECT * FROM pending_approvals WHERE id = ?`, approvalId)
       .toArray()[0] as any;
 
     if (!row) return { error: "approval not found", status: 404 };
     if (row.status !== "pending") return { error: `already ${row.status}`, status: 409 };
-    if (Date.now() > row.expires_at) {
-      this.sql.exec(`UPDATE pending_approvals SET status = 'expired' WHERE id = ?`, approvalId);
+    if (Date.now() >= Number(row.expires_at)) {
+      this.sql.exec(`UPDATE pending_approvals SET status = 'expired' WHERE id = ? AND status = 'pending'`, approvalId);
       return { error: "approval expired", status: 410 };
     }
 
+    const originalIdentity = JSON.parse(row.identity_json) as Identity;
+    const action = JSON.parse(row.action_json) as ProposedAction;
+    const actionDigest = await sha256Hex(canonicalizeJson(action));
+    const verified = await verifySafetyApproverToken(this.env, operatorToken, {
+      approval_id: approvalId,
+      tenant_id: originalIdentity.tenant,
+      action_digest: actionDigest,
+    });
+    if (!verified) return { error: "approver_token_invalid_or_untrusted", status: 401 };
+    const operator = verified.sub;
+
     const newStatus = approved ? "approved" : "rejected";
     this.sql.exec(
-      `UPDATE pending_approvals SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?`,
-      newStatus, operator, Date.now(), approvalId
+      `UPDATE pending_approvals SET status = ?, decided_by = ?, decided_at = ? WHERE id = ? AND status = 'pending' AND expires_at > ?`,
+      newStatus, operator, Date.now(), approvalId, Date.now()
     );
+    const changed = Number((this.sql.exec("SELECT changes() AS changed").toArray()[0] as any)?.changed ?? 0);
+    if (changed !== 1) return { error: "approval_already_decided_or_expired", status: 409 };
 
     this.sql.exec(
       `INSERT INTO execution_log (ts, action_tool, decision, risk, score, actor, detail)
@@ -412,7 +427,6 @@ export class SafetyInterlock {
       `Human decision by ${operator}`
     );
 
-    const originalIdentity = JSON.parse(row.identity_json) as Identity;
     await this.appendAuditEvent(originalIdentity.tenant, operator, "approval.decision", {
       approval_id: approvalId, decision: newStatus, original_actor: originalIdentity.actor,
     });
