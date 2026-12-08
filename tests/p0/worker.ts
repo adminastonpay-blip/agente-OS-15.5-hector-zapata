@@ -230,7 +230,7 @@ async function handleExecute(request: Request, env: P0Env): Promise<Response> {
     const receiptPayload = {
       receipt_type: "ASTON_AUPC",
       schema_version: "1.0.0",
-      issuer: "ASTON_OS_P0_LOCAL",
+      issuer: "ASTON_OS_P0_LOCAL_TEST",
       tenant_id: payload.tenant_id,
       principal: { actor_id: payload.actor_id, delegation_ref: payload.delegation_ref },
       operation: {
@@ -244,8 +244,9 @@ async function handleExecute(request: Request, env: P0Env): Promise<Response> {
       governance: {
         purpose: payload.purpose,
         policy_digest: payload.policy_digest,
-        control_gate: "allowed",
-        safety_interlock: "allowed",
+        authorization_source: "ephemeral_p0_test_issuer",
+        control_gate: "not_exercised_in_p0_adapter_test",
+        safety_interlock: "not_exercised_in_p0_adapter_test",
         approval_ref: payload.approval_ref,
         approval_digest: payload.approval_digest,
       },
