@@ -20,7 +20,6 @@
     "schema_version": "1.0.0",
     "receipt": { "...": "complete signed Ed25519 attestation envelope" },
     "timestamp_proof": { "...": "opaque proof consumed by independent verifier" },
-    "trust_bundle_ref": "optional-regulator-approved-bundle-version"
   }
 }
 ```
@@ -34,7 +33,7 @@ The receipt must be the complete signed envelope. The request cannot supply a pu
 The Worker sends `POST /v1/keys/resolve` to the configured `AUPC_TRUST_REGISTRY` service binding:
 
 ```json
-{ "key_id": "key-id", "trust_bundle_ref": "bundle-version-or-null" }
+{ "key_id": "key-id" }
 ```
 
 Expected response:
@@ -55,7 +54,7 @@ Expected response:
 }
 ```
 
-The registry is a trust authority boundary. It must derive its result from an append-only, historically validated key lifecycle and a trust root provisioned out-of-band. It must not accept caller-provided public keys as trust anchors. Missing/corrupt/conflicting registry history must fail closed.
+The registry lookup contract accepts only `key_id`; it does not currently select a trust bundle. The registry is a trust authority boundary. It must derive its result from an append-only, historically validated key lifecycle and a trust root provisioned out-of-band. It must not accept caller-provided public keys as trust anchors. Missing/corrupt/conflicting registry history must fail closed. Trust-bundle selection remains a separate, unimplemented contract and must not be implied by this endpoint.
 
 ### Timestamp/transparency verifier
 
