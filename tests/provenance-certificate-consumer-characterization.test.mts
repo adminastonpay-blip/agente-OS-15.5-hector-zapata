@@ -63,7 +63,7 @@ test("characterizes package retrieval: stored legacy certificate is returned wit
   const response = await handleProvenance(
     "/v1/provenance/package",
     new Request("https://aston.test/v1/provenance/package?id=pkg_legacy_unsigned"),
-    mock.DB as unknown as Env,
+    { DB: mock.DB } as unknown as Env,
     identity,
     json
   );
@@ -82,7 +82,7 @@ test("characterizes certificate retrieval: unsigned historical record remains re
   const response = await handleProvenance(
     "/v1/provenance/certificate",
     new Request("https://aston.test/v1/provenance/certificate?id=dec_legacy_unsigned"),
-    mock.DB as unknown as Env,
+    { DB: mock.DB } as unknown as Env,
     identity,
     json
   );
@@ -101,7 +101,7 @@ test("characterizes tenant isolation: certificate from another tenant is not ret
   const response = await handleProvenance(
     "/v1/provenance/certificate",
     new Request("https://aston.test/v1/provenance/certificate?id=dec_legacy_unsigned"),
-    mock.DB as unknown as Env,
+    { DB: mock.DB } as unknown as Env,
     identity,
     json
   );
