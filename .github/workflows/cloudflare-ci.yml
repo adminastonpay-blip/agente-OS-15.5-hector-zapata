@@ -94,6 +94,9 @@ jobs:
       - name: DecisionCertificate independent trust verification tests
         run: npm run test:decision-certificate-verifier
 
+      - name: DecisionCertificate durable signer contract tests
+        run: npm run test:decision-certificate-signer-contract
+
       - name: Offline OpenTimestamps and Bitcoin anchor adversarial tests
         run: npm run test:ots
 
