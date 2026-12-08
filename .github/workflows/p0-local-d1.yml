@@ -1,0 +1,47 @@
+name: ASTON P0 Local D1 Proof-Carrying Execution
+
+on:
+  pull_request:
+    paths:
+      - "tests/p0/**"
+      - "src/core/attestation.ts"
+      - ".github/workflows/p0-local-d1.yml"
+      - "docs/assurance/P0_EXECUTION_RESULTS.md"
+  push:
+    branches: [main]
+    paths:
+      - "tests/p0/**"
+      - "src/core/attestation.ts"
+      - ".github/workflows/p0-local-d1.yml"
+      - "docs/assurance/P0_EXECUTION_RESULTS.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aston-p0-local-d1-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  p0-local-d1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: TypeScript source check
+        run: npm run check
+
+      - name: Run isolated Wrangler / Miniflare / D1 proof
+        run: node --experimental-strip-types --test tests/p0/p0.test.mts
