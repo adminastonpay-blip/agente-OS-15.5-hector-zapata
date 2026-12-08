@@ -38,7 +38,8 @@
     "test:p1-governance": "node --experimental-loader ./tests/ts-loader.mjs --test tests/safety-approver-token.test.mts tests/d1-write-permit.test.mts tests/control-gate-d1-write.test.mts tests/safety-interlock-direct.test.mts tests/defense-approval-attribution.test.mts",
     "test:p1-full-integration": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/p1/full-integration.test.mts",
     "test:provenance-characterization": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/provenance-certificate-characterization.test.mts",
-    "test:quantum-lab": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/quantum-lab/integration.test.mts"
+    "test:quantum-lab": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/quantum-lab/integration.test.mts",
+    "test:provenance-consumers": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/provenance-certificate-consumer-characterization.test.mts tests/provenance-certificate-characterization.test.mts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261106.1",
