@@ -1,0 +1,5 @@
+name = "aston-pqc-lab-local"
+main = "tests/quantum-lab/worker.ts"
+compatibility_date = "2026-12-08"
+compatibility_flags = ["nodejs_compat", "webcrypto_modern_algorithms"]
+workers_dev = false
