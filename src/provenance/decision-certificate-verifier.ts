@@ -11,6 +11,7 @@ import { canonicalJson, sha256Hex } from "./hash";
 export type DecisionCertificateTrustStatus = "VALID" | "INVALID" | "INDETERMINATE";
 
 export interface DecisionCertificateTrustKey {
+  issuer_id: string;
   key_id: string;
   algorithm: "Ed25519";
   public_key_raw_b64url: string;
@@ -29,7 +30,7 @@ export interface DecisionCertificateTrustedTimestamp {
 }
 
 export interface DecisionCertificateTrustResolver {
-  getPublicKey(keyId: string): Promise<DecisionCertificateTrustKey | null>;
+  getPublicKey(issuerId: string, keyId: string): Promise<DecisionCertificateTrustKey | null>;
   getTrustedTimestamp(certificate: Record<string, unknown>): Promise<DecisionCertificateTrustedTimestamp | null>;
 }
 
@@ -43,6 +44,7 @@ export interface DecisionCertificateTrustResult {
     | "certificate_malformed"
     | "legacy_certificate"
     | "key_id_missing"
+    | "issuer_id_missing"
     | "unsupported_signature_algorithm"
     | "key_registry_unavailable"
     | "key_unknown"
@@ -93,8 +95,8 @@ function makeResult(
   };
 }
 
-function validKeyRecord(key: DecisionCertificateTrustKey, keyId: string): boolean {
-  return key.key_id === keyId &&
+function validKeyRecord(key: DecisionCertificateTrustKey, issuerId: string, keyId: string): boolean {
+  return key.issuer_id === issuerId && key.key_id === keyId &&
     key.algorithm === "Ed25519" &&
     ["active", "retired", "revoked"].includes(key.status) &&
     typeof key.public_key_raw_b64url === "string" &&
@@ -132,6 +134,9 @@ export async function verifyDecisionCertificate(
   if (expectedTenant !== undefined && certificate.tenant !== expectedTenant) {
     return makeResult(decisionId, "INDETERMINATE", "tenant_mismatch");
   }
+  if (typeof certificate.issuer_id !== "string" || !ID.test(certificate.issuer_id)) {
+    return makeResult(decisionId, "INDETERMINATE", "issuer_id_missing");
+  }
   if (typeof certificate.key_id !== "string" || !ID.test(certificate.key_id)) {
     return makeResult(decisionId, "INDETERMINATE", "key_id_missing");
   }
@@ -141,12 +146,12 @@ export async function verifyDecisionCertificate(
 
   let key: DecisionCertificateTrustKey | null;
   try {
-    key = await resolver.getPublicKey(certificate.key_id);
+    key = await resolver.getPublicKey(certificate.issuer_id, certificate.key_id);
   } catch {
     return makeResult(decisionId, "INDETERMINATE", "key_registry_unavailable");
   }
   if (!key) return makeResult(decisionId, "INDETERMINATE", "key_unknown");
-  if (!validKeyRecord(key, certificate.key_id)) {
+  if (!validKeyRecord(key, certificate.issuer_id, certificate.key_id)) {
     return makeResult(decisionId, "INDETERMINATE", "key_record_invalid", key.status);
   }
 
