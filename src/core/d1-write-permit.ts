@@ -10,6 +10,7 @@ import {
 } from "./attestation";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const ACTOR = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,255}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 
 export interface D1WritePermitPayload {
@@ -40,7 +41,7 @@ export async function signD1WritePermit(
   governance: { policy_digest: string; approval_id?: string; approval_digest?: string },
 ): Promise<D1WritePermit> {
   if (identity.method === "public" || !identity.tenant || !identity.actor ||
-      !ID.test(identity.tenant) || !ID.test(identity.actor) ||
+      !ID.test(identity.tenant) || !ACTOR.test(identity.actor) ||
       !/^[A-Z][A-Z0-9_]{2,63}$/.test(action.action_type) || !ID.test(action.target_id) ||
       !DIGEST.test(governance.policy_digest) ||
       (governance.approval_id && !ID.test(governance.approval_id)) ||
@@ -90,7 +91,7 @@ export async function verifyD1WritePermit(
   const envelope = value.envelope as AttestationEnvelope | undefined;
   const payload = value.payload as D1WritePermitPayload | undefined;
   if (!envelope || !payload || payload.schema !== "aston.control-gate.d1-write-permit.v1" ||
-      !ID.test(payload.permit_id) || !ID.test(payload.tenant_id) || !ID.test(payload.actor_id) ||
+      !ID.test(payload.permit_id) || !ID.test(payload.tenant_id) || !ACTOR.test(payload.actor_id) ||
       !DIGEST.test(payload.action_digest) || !DIGEST.test(payload.policy_digest) ||
       (payload.approval_digest !== null && !DIGEST.test(payload.approval_digest))) return null;
   try {
