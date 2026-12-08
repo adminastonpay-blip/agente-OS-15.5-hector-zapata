@@ -226,6 +226,34 @@ export class SafetyInterlock {
       });
     }
 
+    if (u.pathname === "/approval/verify" && req.method === "POST") {
+      const body = await req.json<{ approval_id?: string }>().catch(() => null);
+      if (!body || typeof body.approval_id !== "string" || !body.approval_id.trim()) {
+        return Response.json({ error: "invalid_approval_reference" }, { status: 400 });
+      }
+      const row = this.sql.exec("SELECT action_json, identity_json, policy_json, expires_at, status, decided_by, decided_at FROM pending_approvals WHERE id = ?", body.approval_id)
+        .toArray()[0] as any;
+      if (!row) return Response.json({ error: "approval_not_found" }, { status: 404 });
+      if (row.status !== "approved" || !row.decided_by || !row.decided_at ||
+          Date.now() >= Number(row.expires_at)) {
+        return Response.json({ error: "approval_not_verified_or_expired" }, { status: 409 });
+      }
+      const identity = JSON.parse(row.identity_json) as Identity;
+      const action = JSON.parse(row.action_json) as ProposedAction;
+      const policy = JSON.parse(row.policy_json);
+      const action_digest = await sha256Hex(canonicalizeJson(action));
+      const policy_digest = await sha256Hex(canonicalizeJson(policy));
+      const approval_digest = await sha256Hex(canonicalizeJson({
+        approval_id: body.approval_id, tenant_id: identity.tenant,
+        action_digest, policy_digest, decided_by: row.decided_by, decided_at: Number(row.decided_at),
+      }));
+      return Response.json({
+        approval_id: body.approval_id, tenant_id: identity.tenant,
+        action_digest, policy_digest, approval_digest, decided_by: row.decided_by,
+        decided_at: Number(row.decided_at), expires_at: Number(row.expires_at),
+      });
+    }
+
     if (u.pathname === "/approval/context" && req.method === "POST") {
       const body = await req.json<{ approval_id?: string }>().catch(() => null);
       if (!body || typeof body.approval_id !== "string" || !body.approval_id.trim()) {
