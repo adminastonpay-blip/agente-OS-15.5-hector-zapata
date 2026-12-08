@@ -4,6 +4,7 @@ import type { Env } from "../types";
 const encoder = new TextEncoder();
 const TOKEN_TTL_SECONDS = 90;
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const SUBJECT = /^[A-Za-z0-9][A-Za-z0-9._:@+-]{0,255}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 
 export interface SafetyApproverClaims {
@@ -37,7 +38,7 @@ function isClaims(value: unknown): value is SafetyApproverClaims {
   const c = value as Record<string, unknown>;
   return typeof c.iss === "string" && c.iss.length > 0 &&
     c.aud === "aston-safety-interlock" &&
-    typeof c.sub === "string" && ID.test(c.sub) &&
+    typeof c.sub === "string" && SUBJECT.test(c.sub) &&
     typeof c.tenant_id === "string" && ID.test(c.tenant_id) &&
     Array.isArray(c.roles) && c.roles.every((role) => typeof role === "string") &&
     c.roles.includes("approver") &&
@@ -55,7 +56,7 @@ export async function issueSafetyApproverToken(
   if (!env.SAFETY_APPROVER_TOKEN_SIGNING_KEY_PKCS8_B64URL || !env.SAFETY_APPROVER_TOKEN_ISSUER) {
     throw new Error("safety_approver_token_signing_unavailable");
   }
-  if (!input.roles.includes("approver") || !ID.test(input.sub) || !ID.test(input.tenant_id) ||
+  if (!input.roles.includes("approver") || !SUBJECT.test(input.sub) || !ID.test(input.tenant_id) ||
       !ID.test(input.approval_id) || !DIGEST.test(input.action_digest)) {
     throw new Error("safety_approver_claims_invalid");
   }
