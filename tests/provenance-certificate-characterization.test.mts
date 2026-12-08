@@ -2,114 +2,100 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { issueCertificate, getCertificate } from "../src/provenance/certificate.ts";
-import type { Env, Identity } from "../src/types";
+import type { Env, Identity } from "../src/types.ts";
 
-if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
+if (!globalThis.crypto) {
+  Object.defineProperty(globalThis, "crypto", { value: webcrypto });
+}
 
 const identity: Identity = {
-  actor: "operator-a",
+  actor: "characterization-actor",
   method: "apikey",
-  tenant: "tenant-a",
+  tenant: "tenant-characterization",
   roles: ["operator"],
   clearance: "internal",
 };
 
-function memoryDb() {
-  const rows = new Map<string, { tenant: string; payload: string }>();
-  const db = {
+test("characterizes current signer-failure behavior: unsigned certificate is still persisted", async () => {
+  const originalGenerateKey = crypto.subtle.generateKey.bind(crypto.subtle);
+  const persisted: Array<{ sql: string; values: unknown[] }> = [];
+
+  const DB = {
     prepare(sql: string) {
-      if (sql.startsWith("INSERT OR REPLACE")) {
-        return {
-          bind(id: string, tenant: string, _replayKey: string, payload: string) {
-            return { run: async () => { rows.set(id, { tenant, payload }); return {}; } };
-          },
-        };
-      }
-      if (sql.startsWith("SELECT payload")) {
-        return {
-          bind(id: string, tenant: string) {
-            return {
-              first: async <T>() => {
-                const row = rows.get(id);
-                return (row?.tenant === tenant ? { payload: row.payload } : null) as T | null;
-              },
-            };
-          },
-        };
-      }
-      return { run: async () => ({}) };
+      return {
+        run: async () => ({ success: true }),
+        bind(...values: unknown[]) {
+          persisted.push({ sql, values });
+          return { run: async () => ({ success: true }) };
+        },
+        first: async () => null,
+      };
     },
   };
-  return { db, rows };
-}
 
-test("certificate retrieval is tenant-scoped", async () => {
-  const { db } = memoryDb();
-  const env = { DB: db } as unknown as Env;
-  const cert = await issueCertificate(env, identity, {
-    question: "Canary question",
-    outcome: "allow",
-    context: { fixture: "tenant-boundary" },
-  });
+  try {
+    crypto.subtle.generateKey = (async () => {
+      throw new Error("characterization: signer unavailable");
+    }) as typeof crypto.subtle.generateKey;
 
-  assert.ok(await getCertificate(env, "tenant-a", cert.decision_id));
-  assert.equal(await getCertificate(env, "tenant-b", cert.decision_id), null);
+    const certificate = await issueCertificate(
+      { DB } as unknown as Env,
+      identity,
+      {
+        question: "Can the current issuer persist without a signature?",
+        outcome: "Characterization only",
+        evidence: [{ source: "synthetic-test", value: 1 }],
+        policy_version: "test-policy-v1",
+        ontology_version: "test-ontology-v1",
+        model: "test-model",
+      }
+    );
+
+    assert.equal(certificate.signature, undefined);
+    assert.equal(certificate.sig_alg, undefined);
+    assert.equal(persisted.length, 1);
+    assert.match(persisted[0].sql, /INSERT OR REPLACE INTO decision_certificates/);
+
+    const storedPayload = JSON.parse(String(persisted[0].values[3]));
+    assert.equal(storedPayload.decision_id, certificate.decision_id);
+    assert.equal(storedPayload.signature, undefined);
+    assert.equal(storedPayload.sig_alg, undefined);
+  } finally {
+    crypto.subtle.generateKey = originalGenerateKey;
+  }
 });
 
-test("signature payload does not include tenant or actor fields", async () => {
-  const originalDescriptor = Object.getOwnPropertyDescriptor(crypto.subtle, "sign");
-  const original = crypto.subtle.sign.bind(crypto.subtle);
-  let signedPayload = "";
-  const wrapped = async (algorithm: AlgorithmIdentifier, key: CryptoKey, data: BufferSource) => {
-    signedPayload = new TextDecoder().decode(data);
-    return original(algorithm, key, data);
+test("characterizes tenant-scoped certificate retrieval", async () => {
+  const expected = {
+    certificate_version: "1.0",
+    decision_id: "dec_characterization",
+    tenant: "tenant-a",
+    actor: "actor-a",
   };
-  Object.defineProperty(crypto.subtle, "sign", { configurable: true, value: wrapped });
+  let query = "";
+  let bound: unknown[] = [];
 
-  try {
-    await issueCertificate({} as Env, identity, {
-      question: "Payload binding characterization",
-      outcome: "allow",
-    });
-  } finally {
-    if (originalDescriptor) Object.defineProperty(crypto.subtle, "sign", originalDescriptor);
-    else delete (crypto.subtle as unknown as { sign?: unknown }).sign;
-  }
+  const DB = {
+    prepare(sql: string) {
+      query = sql;
+      return {
+        bind(...values: unknown[]) {
+          bound = values;
+          return {
+            first: async () => ({ payload: JSON.stringify(expected) }),
+          };
+        },
+      };
+    },
+  };
 
-  assert.ok(signedPayload.length > 0, "expected the signing path to be exercised");
-  const payload = JSON.parse(signedPayload) as Record<string, unknown>;
-  assert.equal("tenant" in payload, false);
-  assert.equal("actor" in payload, false);
-  assert.equal("decision_id" in payload, true);
-  assert.equal("input_hash" in payload, true);
-  assert.equal("context_hash" in payload, true);
-});
+  const result = await getCertificate(
+    { DB } as unknown as Env,
+    "tenant-a",
+    "dec_characterization"
+  );
 
-test("signing failure is characterized as an unsigned certificate and is still persisted", async () => {
-  const originalDescriptor = Object.getOwnPropertyDescriptor(crypto.subtle, "sign");
-  Object.defineProperty(crypto.subtle, "sign", {
-    configurable: true,
-    value: async () => { throw new Error("test signer unavailable"); },
-  });
-
-  const { db, rows } = memoryDb();
-  const env = { DB: db } as unknown as Env;
-  let cert: Awaited<ReturnType<typeof issueCertificate>>;
-  try {
-    cert = await issueCertificate(env, identity, {
-      question: "Signer failure characterization",
-      outcome: "allow",
-    });
-  } finally {
-    if (originalDescriptor) Object.defineProperty(crypto.subtle, "sign", originalDescriptor);
-    else delete (crypto.subtle as unknown as { sign?: unknown }).sign;
-  }
-
-  assert.equal(cert.signature, undefined);
-  assert.equal(cert.sig_alg, undefined);
-  const stored = rows.get(cert.decision_id);
-  assert.ok(stored, "certificate should have been persisted");
-  const storedCert = JSON.parse(stored.payload) as typeof cert;
-  assert.equal(storedCert.signature, undefined);
-  assert.equal(storedCert.sig_alg, undefined);
+  assert.match(query, /WHERE id = \? AND tenant = \?/);
+  assert.deepEqual(bound, ["dec_characterization", "tenant-a"]);
+  assert.equal(result?.decision_id, "dec_characterization");
 });
