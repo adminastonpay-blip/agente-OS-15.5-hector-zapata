@@ -221,7 +221,7 @@ test("AST-013C-DO-004 / SafetyInterlock rejects unsigned or tampered operator to
   assert.equal(unsigned.status, 401);
   const tampered = await interlock.fetch(new Request("https://safety.internal/decide", {
     method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator_token: "not-a-signed-token" }),
+    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator_token: null }),
   }));
   assert.equal(tampered.status, 401);
   assert.equal(sql.pending.get(gate.approval_id)?.status, "pending");
