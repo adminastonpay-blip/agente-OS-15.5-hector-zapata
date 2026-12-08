@@ -82,7 +82,7 @@ test("DEFENSE-APPROVAL-ACTOR-002 / Access approver receives a short-lived signed
         return { async fetch(url: string, init: RequestInit) {
           const body = JSON.parse(String(init.body));
           if (url.endsWith("/approval/context")) return Response.json({
-            approval_id: body.approval_id, tenant_id: "tenant-alpha",
+            approval_id: body.approval_id, tenant_id: "tenant-alpha", requester_actor: "original-requester",
             action_digest: "a".repeat(64), expires_at: Date.now() + 60_000,
           });
           const claims = await verifySafetyApproverToken(env as any, body.operator_token, {
@@ -108,4 +108,37 @@ test("DEFENSE-APPROVAL-ACTOR-002 / Access approver receives a short-lived signed
     env, identity, (data, status = 200) => Response.json(data, { status }),
   );
   assert.equal(response?.status, 200);
+});
+
+
+test("DEFENSE-APPROVAL-SELF-001 / requester cannot approve their own pending defense action", async () => {
+  let decideCalls = 0;
+  const identity = {
+    actor: "same-requester-and-approver", method: "access", tenant: "tenant-alpha",
+    roles: ["approver"], clearance: "internal",
+  } as any;
+  const env = {
+    SAFETY: {
+      idFromName(name: string) { return name; },
+      get() { return { async fetch(url: string, init: RequestInit) {
+        const body = JSON.parse(String(init.body));
+        if (url.endsWith("/approval/context")) return Response.json({
+          approval_id: body.approval_id, tenant_id: "tenant-alpha",
+          requester_actor: identity.actor, action_digest: "b".repeat(64), expires_at: Date.now() + 60_000,
+        });
+        decideCalls += 1;
+        return Response.json({ status: "approved" });
+      } }; },
+    },
+  } as any;
+  const response = await handleDefense(
+    "/v1/defense/approve",
+    new Request("https://aston.test/v1/defense/approve", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ approval_id: "apr_self_001", approved: true }),
+    }),
+    env, identity, (data, status = 200) => Response.json(data, { status }),
+  );
+  assert.equal(response?.status, 403);
+  assert.equal(decideCalls, 0);
 });
