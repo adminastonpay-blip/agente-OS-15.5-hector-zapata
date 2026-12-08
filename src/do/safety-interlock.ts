@@ -277,6 +277,7 @@ export class SafetyInterlock {
       return Response.json({
         approval_id: body.approval_id,
         tenant_id: identity.tenant,
+        requester_actor: identity.actor,
         action_digest,
         expires_at: Number(row.expires_at),
       });
@@ -465,6 +466,12 @@ export class SafetyInterlock {
     });
     if (!verified) return { error: "approver_token_invalid_or_untrusted", status: 401 };
     const operator = verified.sub;
+    if (approved && (typeof originalIdentity.actor !== "string" || !originalIdentity.actor.trim())) {
+      return { error: "requester_identity_missing", status: 403 };
+    }
+    if (approved && operator === originalIdentity.actor) {
+      return { error: "requester_cannot_approve_own_action", status: 403 };
+    }
 
     const newStatus = approved ? "approved" : "rejected";
     this.sql.exec(

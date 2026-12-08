@@ -227,3 +227,31 @@ test("AST-013C-DO-004 / SafetyInterlock rejects unsigned or tampered operator to
   assert.equal(sql.pending.get(gate.approval_id)?.status, "pending");
   assert.equal(sql.logs.length, 1);
 });
+
+
+test("AST-013C-DO-005 / SafetyInterlock rejects a signed approval by the original requester", async () => {
+  const { interlock, sql, env } = await createInterlock();
+  const evaluate = await interlock.fetch(new Request("https://safety.internal/evaluate", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      action: { tool: "defense_mitigate", args: { mode: "block_ip", ip: "192.0.2.13" } },
+      identity,
+    }),
+  }));
+  const gate = await evaluate.json<any>();
+  assert.equal(gate.status, "pending_approval");
+  const requesterToken = await issueSafetyApproverToken(env as any, {
+    sub: identity.actor, tenant_id: identity.tenant, roles: ["approver"],
+    approval_id: gate.approval_id,
+    action_digest: await sha256Hex(canonicalizeJson({ tool: "defense_mitigate", args: { mode: "block_ip", ip: "192.0.2.13" } })),
+  });
+  const decisionResponse = await interlock.fetch(new Request("https://safety.internal/decide", {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ approval_id: gate.approval_id, approved: true, operator_token: requesterToken }),
+  }));
+  const decision = await decisionResponse.json<any>();
+  assert.equal(decisionResponse.status, 403);
+  assert.equal(decision.error, "requester_cannot_approve_own_action");
+  assert.equal(sql.pending.get(gate.approval_id)?.status, "pending");
+  assert.equal(sql.logs.at(-1)?.decision, "require_approval");
+});

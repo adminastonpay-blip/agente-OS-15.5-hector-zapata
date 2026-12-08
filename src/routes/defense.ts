@@ -163,14 +163,18 @@ export async function handleDefense(
       return json({ ok: false, error: "safety_approval_context_unavailable" }, 503);
     }
     const context = await contextResponse.json<{
-      approval_id?: string; tenant_id?: string; action_digest?: string; expires_at?: number;
-    }>().catch((): { approval_id?: string; tenant_id?: string; action_digest?: string; expires_at?: number } => ({}));
+      approval_id?: string; tenant_id?: string; requester_actor?: string; action_digest?: string; expires_at?: number;
+    }>().catch((): { approval_id?: string; tenant_id?: string; requester_actor?: string; action_digest?: string; expires_at?: number } => ({}));
     if (!contextResponse.ok || context.approval_id !== approval_id ||
         context.tenant_id !== identity.tenant ||
+        typeof context.requester_actor !== "string" || !context.requester_actor ||
         typeof context.action_digest !== "string" ||
         !/^[a-f0-9]{64}$/.test(context.action_digest) ||
         typeof context.expires_at !== "number" || context.expires_at <= Date.now()) {
       return json({ ok: false, error: "approval_context_invalid_or_out_of_scope" }, 403);
+    }
+    if (approved && context.requester_actor === identity.actor) {
+      return json({ ok: false, error: "requester_cannot_approve_own_action" }, 403);
     }
     let operator_token: string;
     try {
