@@ -94,6 +94,9 @@ jobs:
       - name: DecisionCertificate independent trust verification tests
         run: npm run test:decision-certificate-verifier
 
+      - name: DecisionCertificate DC-1 durable issuance and fail-closed tests
+        run: npm run test:decision-certificate-durable
+
       - name: DecisionCertificate issuer-scoped trust adapter tests
         run: node --experimental-loader ./tests/ts-loader.mjs --test tests/decision-certificate-trust-adapter.test.mts
 
