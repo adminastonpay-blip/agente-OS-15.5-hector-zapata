@@ -44,7 +44,8 @@
     "test:decision-certificate-verifier": "node --experimental-loader ./tests/ts-loader.mjs --test tests/decision-certificate-verifier.test.mts",
     "test:decision-certificate-durable": "node --experimental-loader ./tests/ts-loader.mjs --test tests/durable-decision-certificate.test.mts tests/decision-certificate-verifier.test.mts",
     "test:ml-dsa65-signer-contract": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/ml-dsa65-signer-contract.test.mts",
-    "test:aws-kms-ml-dsa65-adapter": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-ml-dsa65-adapter.test.mts"
+    "test:aws-kms-ml-dsa65-adapter": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/aws-kms-ml-dsa65-adapter.test.mts",
+    "test:ml-dsa65-public-key-contract": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/ml-dsa65-public-key-contract.test.mts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",
