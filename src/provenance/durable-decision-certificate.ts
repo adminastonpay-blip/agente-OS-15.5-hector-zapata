@@ -84,6 +84,15 @@ function base64ToBytes(value: string): Uint8Array {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
+function base64UrlToBytes(value: string): Uint8Array {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(value)) {
+    throw new DurableDecisionCertificateError("SIGNER_UNAVAILABLE");
+  }
+  const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(base64 + "=");
+  return Uint8Array.from(binary, (char) => char.charCodeAt(0));
+}
+
 function signerDescriptor(env: Env): DecisionCertificateSignerDescriptor {
   const descriptor = {
     issuer_id: env.DECISION_CERTIFICATE_ISSUER_ID,
@@ -134,6 +143,26 @@ async function requestSignature(
       typeof result.signature_b64 !== "string" ||
       base64ToBytes(result.signature_b64).byteLength !== 64
     ) throw new Error("invalid signer response");
+  } catch {
+    throw new DurableDecisionCertificateError("SIGNER_RESPONSE_INVALID");
+  }
+  const pinnedPublicKey = env.DECISION_CERTIFICATE_SIGNER_PUBLIC_KEY_B64URL;
+  if (!pinnedPublicKey) throw new DurableDecisionCertificateError("SIGNER_UNAVAILABLE");
+  try {
+    const publicKey = await crypto.subtle.importKey(
+      "raw",
+      base64UrlToBytes(pinnedPublicKey),
+      { name: "Ed25519" },
+      false,
+      ["verify"],
+    );
+    const valid = await crypto.subtle.verify(
+      { name: "Ed25519" },
+      publicKey,
+      base64ToBytes(result.signature_b64),
+      payload,
+    );
+    if (!valid) throw new Error("signer_signature_invalid");
   } catch {
     throw new DurableDecisionCertificateError("SIGNER_RESPONSE_INVALID");
   }
