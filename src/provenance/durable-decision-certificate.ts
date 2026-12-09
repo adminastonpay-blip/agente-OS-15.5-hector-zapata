@@ -351,6 +351,14 @@ export async function issueDurableDecisionCertificate(
     if (raced && raced.request_digest === requestDigest && raced.status === "ISSUED") {
       return JSON.parse(raced.payload) as DurableDecisionCertificate;
     }
+    if (raced && raced.request_digest === requestDigest && raced.status === "ARCHIVE_PENDING") {
+      const racedOutbox = await env.DB.prepare(
+        "SELECT object_key FROM decision_certificate_outbox WHERE tenant = ? AND decision_id = ?",
+      ).bind(tenant, raced.decision_id).first<{ object_key: string }>();
+      if (racedOutbox) {
+        return archiveAndFinalize(env, { ...raced, object_key: racedOutbox.object_key });
+      }
+    }
     throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
   }
 
