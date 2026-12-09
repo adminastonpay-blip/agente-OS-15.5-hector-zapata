@@ -49,7 +49,7 @@ function createRegistry(sql = new MemorySql()) {
   return { registry, sql };
 }
 async function makeEvent(
-  event_type: "KEY_REGISTERED" | "KEY_ACTIVATED" | "KEY_RETIRED" | "KEY_REVOKED",
+  event_type: "KEY_REGISTERED" | "KEY_ACTIVATED" | "KEY_RETIRED" | "KEY_REVOKED" | "KEY_COMPROMISE_DECLARED",
   version: number,
   previous_event_hash: string | null,
   tenant_id = "tenant-alpha",
@@ -192,4 +192,19 @@ test("Q0.4.4: concurrent duplicate appends serialize to one accepted lifecycle e
   ]);
   assert.deepEqual(results.map((response) => response.status).sort(), [201, 409]);
   assert.equal(sql.rows.length, 1);
+});
+
+test("Q0.4.4: compromise declaration is surfaced as a compromised trust state", async () => {
+  const { registry } = createRegistry();
+  const registered = await makeEvent("KEY_REGISTERED", 1, null);
+  const first = await post(registry, "/v1/events/append", registered);
+  const hash = (await first.json() as any).event_hash;
+  const activated = await post(registry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, hash));
+  const activatedHash = (await activated.json() as any).event_hash;
+  assert.equal(activated.status, 201);
+  assert.equal((await post(registry, "/v1/events/append", await makeEvent("KEY_COMPROMISE_DECLARED", 3, activatedHash))).status, 201);
+  const resolved = await post(registry, "/v1/keys/resolve", {
+    tenant_id: "tenant-alpha", issuer_id: "issuer-alpha", key_id: "mldsa65-key-001",
+  });
+  assert.equal((await resolved.json() as any).key.status, "compromised");
 });
