@@ -70,6 +70,9 @@ jobs:
       - name: Q0.1 ML-DSA fail-closed regression tests
         run: npm run test:crypto-pq-fail-closed
 
+      - name: Q0.4 AWS KMS ML-DSA-65 signer adapter tests
+        run: npm run test:aws-kms-ml-dsa65-adapter
+
       - name: Isolated post-quantum cryptography laboratory (local workerd only)
         run: npm run test:quantum-lab
 
