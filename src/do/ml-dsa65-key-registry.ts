@@ -282,6 +282,53 @@ export class MlDsa65KeyRegistry {
     return events;
   }
 
+  private appendQueue: Promise<void> = Promise.resolve();
+
+  private enqueueAppend(body: RegistryEvent): Promise<Response> {
+    const result = this.appendQueue.then(() => this.appendEvent(body));
+    this.appendQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
+  private async appendEvent(body: RegistryEvent): Promise<Response> {
+    try {
+      const history = await this.readHistory();
+      const latest = history[history.length - 1];
+      if (body.version !== history.length + 1 ||
+          body.previous_event_hash !== (latest?.event_hash ?? null) ||
+          (latest && Date.parse(body.recorded_at) < Date.parse(latest.recorded_at))) {
+        return Response.json({ ok: false, error: "mldsa65_registry_sequence_conflict" }, { status: 409 });
+      }
+      if (latest && body.registry_id !== latest.registry_id) {
+        return Response.json({ ok: false, error: "mldsa65_registry_scope_mismatch" }, { status: 409 });
+      }
+      if (await sha256(canonical(commandForDigest(body))) !== body.approval.command_digest) {
+        return Response.json({ ok: false, error: "mldsa65_approved_command_digest_mismatch" }, { status: 403 });
+      }
+      if (history.some((event) => event.issuer_id === body.issuer_id && event.tenant_id !== body.tenant_id)) {
+        return Response.json({ ok: false, error: "mldsa65_issuer_tenant_binding_conflict" }, { status: 409 });
+      }
+      if (!validateTransition(history, body)) {
+        return Response.json({ ok: false, error: "mldsa65_registry_key_transition_invalid" }, { status: 409 });
+      }
+      const eventHash = await sha256(canonical(body));
+      const persisted = { ...body, event_hash: eventHash };
+      this.sql.exec(
+        `INSERT INTO aston_ml_dsa65_registry_events
+          (version, event_id, registry_id, tenant_id, issuer_id, key_id, event_type,
+           previous_event_hash, event_hash, recorded_at, event_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        body.version, body.event_id, body.registry_id, body.tenant_id, body.issuer_id,
+        body.key_id, body.event_type, body.previous_event_hash, eventHash,
+        body.recorded_at, canonical(persisted),
+      );
+      await this.readHistory();
+      return Response.json({ ok: true, version: body.version, event_hash: eventHash }, { status: 201 });
+    } catch {
+      return Response.json({ ok: false, error: "mldsa65_registry_storage_or_history_unavailable" }, { status: 503 });
+    }
+  }
+
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
     if (request.method === "POST" && url.pathname === "/v1/events/append") {
@@ -293,42 +340,7 @@ export class MlDsa65KeyRegistry {
         try { await assertMlDsa65PublicKeyRegistration(registrationFor(body)); }
         catch { return Response.json({ ok: false, error: "invalid_mldsa65_public_key" }, { status: 400 }); }
       }
-      try {
-        const history = await this.readHistory();
-        const latest = history[history.length - 1];
-        if (body.version !== history.length + 1 ||
-            body.previous_event_hash !== (latest?.event_hash ?? null) ||
-            (latest && body.recorded_at < latest.recorded_at)) {
-          return Response.json({ ok: false, error: "mldsa65_registry_sequence_conflict" }, { status: 409 });
-        }
-        if (latest && body.registry_id !== latest.registry_id) {
-          return Response.json({ ok: false, error: "mldsa65_registry_scope_mismatch" }, { status: 409 });
-        }
-        if (await sha256(canonical(commandForDigest(body))) !== body.approval.command_digest) {
-          return Response.json({ ok: false, error: "mldsa65_approved_command_digest_mismatch" }, { status: 403 });
-        }
-        if (history.some((event) => event.issuer_id === body.issuer_id && event.tenant_id !== body.tenant_id)) {
-          return Response.json({ ok: false, error: "mldsa65_issuer_tenant_binding_conflict" }, { status: 409 });
-        }
-        if (!validateTransition(history, body)) {
-          return Response.json({ ok: false, error: "mldsa65_registry_key_transition_invalid" }, { status: 409 });
-        }
-        const eventHash = await sha256(canonical(body));
-        const persisted = { ...body, event_hash: eventHash };
-        this.sql.exec(
-          `INSERT INTO aston_ml_dsa65_registry_events
-            (version, event_id, registry_id, tenant_id, issuer_id, key_id, event_type,
-             previous_event_hash, event_hash, recorded_at, event_json)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-          body.version, body.event_id, body.registry_id, body.tenant_id, body.issuer_id,
-          body.key_id, body.event_type, body.previous_event_hash, eventHash,
-          body.recorded_at, canonical(persisted),
-        );
-        await this.readHistory();
-        return Response.json({ ok: true, version: body.version, event_hash: eventHash }, { status: 201 });
-      } catch {
-        return Response.json({ ok: false, error: "mldsa65_registry_storage_or_history_unavailable" }, { status: 503 });
-      }
+      return this.enqueueAppend(body);
     }
 
     if (request.method === "POST" && url.pathname === "/v1/keys/resolve") {
