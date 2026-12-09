@@ -1,6 +1,6 @@
-/**
+/** 
  * Certified Extraction Workflow
- * Clairic → partition → human review (if needed) → ML-DSA certificate → journal
+ * Clairic → partition → human review (if needed) → durable ML-DSA certificate → journal
  */
 
 import {
@@ -11,7 +11,10 @@ import {
 import type { Env, Identity } from "../types";
 import type { ExtractionPayload, ExtractedField } from "../extraction/types";
 import { runClairic, partitionFields, hashInput } from "../extraction/clairic";
-import { buildAndSignCertificate } from "../extraction/certificate";
+import {
+  assertExtractionCertificateSigningReady,
+  buildAndSignCertificate,
+} from "../extraction/certificate";
 import { createObject } from "../ontology";
 
 export class CertifiedExtractionWorkflow extends WorkflowEntrypoint<
@@ -30,6 +33,9 @@ export class CertifiedExtractionWorkflow extends WorkflowEntrypoint<
     if (!extractionIdentity.actor?.trim() || !extractionIdentity.tenant?.trim()) {
       throw new Error("verified_extraction_identity_required");
     }
+
+    // Fail before model work or object persistence while no durable signer exists.
+    assertExtractionCertificateSigningReady(this.env);
 
     const inputHash = await step.do("hash-input", async () => {
       return hashInput(p.rawText ?? "", p.images ?? []);
@@ -107,8 +113,6 @@ export class CertifiedExtractionWorkflow extends WorkflowEntrypoint<
       properties.__input_hash = inputHash;
       properties.__certified = true;
 
-      // A certificate must never point at a synthetic ID for an object that failed to persist.
-      // Let the workflow fail and retry/raise an operator-visible error instead.
       const objectId = await createObject(this.env, identity, {
         type_id: "ot_certified_extraction",
         properties,
