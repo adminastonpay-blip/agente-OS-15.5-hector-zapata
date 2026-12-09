@@ -49,7 +49,7 @@ async function fixture() {
   };
   const signature = await crypto.subtle.sign(
     { name: "Ed25519" }, pair.privateKey, new Uint8Array([
-      ...new TextEncoder().encode("ASTON:DecisionCertificate:DC-1\\0"),
+      ...new TextEncoder().encode("ASTON:DecisionCertificate:DC-1\0"),
       ...new TextEncoder().encode(canonicalJson(unsigned)),
     ]),
   );
