@@ -29,6 +29,7 @@ async function fixture() {
   };
   const unsigned = {
     certificate_version: "1.0",
+    crypto_profile: "DC-1",
     decision_id: "dec_test_001",
     question: "Synthetic test",
     outcome: "allow",
@@ -47,7 +48,10 @@ async function fixture() {
     sig_alg: "Ed25519",
   };
   const signature = await crypto.subtle.sign(
-    { name: "Ed25519" }, pair.privateKey, new TextEncoder().encode(canonicalJson(unsigned)),
+    { name: "Ed25519" }, pair.privateKey, new Uint8Array([
+      ...new TextEncoder().encode("ASTON:DecisionCertificate:DC-1\\0"),
+      ...new TextEncoder().encode(canonicalJson(unsigned)),
+    ]),
   );
   const certificate = { ...unsigned, signature: b64(new Uint8Array(signature)) };
   const timestamp = {
