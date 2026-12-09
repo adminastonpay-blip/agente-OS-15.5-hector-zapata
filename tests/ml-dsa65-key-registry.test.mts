@@ -182,3 +182,14 @@ test("Q0.4.4: append-only history survives a new Durable Object instance", async
   assert.equal(resolved.status, 200);
   assert.equal((await resolved.json() as any).registry_version, 2);
 });
+
+test("Q0.4.4: concurrent duplicate appends serialize to one accepted lifecycle event", async () => {
+  const { registry, sql } = createRegistry();
+  const event = await makeEvent("KEY_REGISTERED", 1, null);
+  const results = await Promise.all([
+    post(registry, "/v1/events/append", event),
+    post(registry, "/v1/events/append", event),
+  ]);
+  assert.deepEqual(results.map((response) => response.status).sort(), [201, 409]);
+  assert.equal(sql.rows.length, 1);
+});
