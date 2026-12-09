@@ -8,6 +8,17 @@ const PII_PATTERNS: Array<{ kind: string; re: RegExp; clearance: string }> = [
 
 const RANK: Record<string, number> = { public: 0, internal: 1, confidential: 2, secret: 3 };
 
+/** Require an operator-provisioned HMAC secret; never synthesize a fallback. */
+export function requirePiiHmacSecret(secret: string | undefined): string {
+  if (typeof secret !== "string" || secret.length === 0) {
+    throw new Error("pii_hmac_secret_not_configured");
+  }
+  if (new TextEncoder().encode(secret).byteLength < 32) {
+    throw new Error("pii_hmac_secret_invalid");
+  }
+  return secret;
+}
+
 async function tokenize(value: string, kind: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
     { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
