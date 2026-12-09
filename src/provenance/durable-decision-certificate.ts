@@ -200,7 +200,7 @@ async function archiveAndFinalize(
     const existing = await bucket.get(record.object_key);
     if (existing) {
       const existingBytes = new Uint8Array(await existing.arrayBuffer());
-      if (await sha256Hex(existingBytes.buffer) !== record.certificate_digest) {
+      if (await sha256Hex(new TextDecoder().decode(existingBytes)) !== record.certificate_digest) {
         await env.DB.batch([
           env.DB.prepare("UPDATE decision_certificate_issuance SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
           env.DB.prepare("UPDATE decision_certificate_outbox SET status = 'QUARANTINED', last_error_code = 'ARCHIVE_INTEGRITY_MISMATCH', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
@@ -213,7 +213,7 @@ async function archiveAndFinalize(
         customMetadata: { sha256: record.certificate_digest, immutable: "true" },
       });
       const check = await bucket.get(record.object_key);
-      if (!check || await sha256Hex(new Uint8Array(await check.arrayBuffer())) !== record.certificate_digest) {
+      if (!check || await sha256Hex(new TextDecoder().decode(await check.arrayBuffer())) !== record.certificate_digest) {
         throw new DurableDecisionCertificateError("ARCHIVE_INTEGRITY_MISMATCH");
       }
     }
