@@ -22,8 +22,11 @@ export class ExtractionCertificateSigningError extends Error {
 /**
  * Preflight gate. Must run before creating or marking an extraction object
  * as certified so a missing signer cannot leave a false certified artifact.
+ *
+ * Keep the return type void (rather than never) so TypeScript does not mark
+ * the remainder of the workflow entrypoint as unreachable.
  */
-export function assertExtractionCertificateSigningReady(_env?: Env): never {
+export function assertExtractionCertificateSigningReady(_env?: Env): void {
   throw new ExtractionCertificateSigningError();
 }
 
@@ -41,4 +44,5 @@ export async function buildAndSignCertificate(
 ): Promise<ExtractionCertificate> {
   // No ephemeral key generation, shared-secret MAC, or algorithm downgrade.
   assertExtractionCertificateSigningReady(env);
+  throw new ExtractionCertificateSigningError();
 }
