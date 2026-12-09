@@ -1,9 +1,9 @@
 /**
  * Q0.4.4 ML-DSA-65 public-key registration contract.
  *
- * This is a validation boundary only: it stores no keys, performs no signing,
- * and does not claim to validate the ML-DSA algorithm identifier inside SPKI.
- * Full algorithm/profile verification belongs to the independent verifier.
+ * This is a validation boundary only: it stores no keys and performs no signing.
+ * It validates the ML-DSA-65 SubjectPublicKeyInfo DER structure and public-key size;
+ * signature verification remains the responsibility of the independent verifier.
  */
 export const ASTON_ML_DSA_65_PUBLIC_KEY_PROFILE = "aston.sig.ml-dsa-65.v1" as const;
 export const ASTON_ML_DSA_65_PUBLIC_KEY_ALGORITHM = "ML-DSA-65" as const;
@@ -45,32 +45,43 @@ function decodeCanonicalBase64(value: string): Uint8Array {
   return bytes;
 }
 
-function assertSingleDerSequence(bytes: Uint8Array): void {
-  if (bytes.length < 2 || bytes[0] !== 0x30) {
-    throw new TypeError("aston_ml_dsa65_public_key_der_invalid");
-  }
-  const firstLength = bytes[1];
-  let contentLength: number;
-  let contentOffset: number;
+function readTlv(bytes: Uint8Array, offset: number): { tag: number; contentStart: number; contentEnd: number; next: number } {
+  if (offset + 2 > bytes.length) throw new TypeError("aston_ml_dsa65_public_key_der_truncated");
+  const tag = bytes[offset];
+  const firstLength = bytes[offset + 1];
+  let length = 0;
+  let contentStart = offset + 2;
   if (firstLength < 0x80) {
-    contentLength = firstLength;
-    contentOffset = 2;
+    length = firstLength;
   } else {
     const octets = firstLength & 0x7f;
-    if (octets === 0 || octets > 4 || bytes.length < 2 + octets || bytes[2] === 0) {
+    if (octets === 0 || octets > 4 || contentStart + octets > bytes.length || bytes[contentStart] === 0) {
       throw new TypeError("aston_ml_dsa65_public_key_der_length_invalid");
     }
-    contentLength = 0;
-    for (let index = 0; index < octets; index++) {
-      contentLength = contentLength * 256 + bytes[2 + index];
-    }
-    if (contentLength < 0x80) {
-      throw new TypeError("aston_ml_dsa65_public_key_der_length_noncanonical");
-    }
-    contentOffset = 2 + octets;
+    for (let index = 0; index < octets; index++) length = length * 256 + bytes[contentStart + index];
+    if (length < 0x80) throw new TypeError("aston_ml_dsa65_public_key_der_length_noncanonical");
+    contentStart += octets;
   }
-  if (contentLength <= 0 || contentOffset + contentLength !== bytes.length) {
-    throw new TypeError("aston_ml_dsa65_public_key_der_length_mismatch");
+  const contentEnd = contentStart + length;
+  if (contentEnd > bytes.length) throw new TypeError("aston_ml_dsa65_public_key_der_truncated");
+  return { tag, contentStart, contentEnd, next: contentEnd };
+}
+
+function assertMlDsa65Spki(bytes: Uint8Array): void {
+  const outer = readTlv(bytes, 0);
+  if (outer.tag !== 0x30 || outer.next !== bytes.length) throw new TypeError("aston_ml_dsa65_public_key_spki_invalid");
+  const algorithm = readTlv(bytes, outer.contentStart);
+  if (algorithm.tag !== 0x30) throw new TypeError("aston_ml_dsa65_public_key_algorithm_identifier_invalid");
+  const oid = readTlv(bytes, algorithm.contentStart);
+  const expectedOid = [0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12];
+  if (oid.tag !== 0x06 || oid.contentEnd !== algorithm.contentEnd || oid.contentEnd - oid.contentStart !== 9 ||
+      expectedOid.some((byte, index) => bytes[algorithm.contentStart + index] !== byte)) {
+    throw new TypeError("aston_ml_dsa65_public_key_algorithm_oid_mismatch");
+  }
+  const bitString = readTlv(bytes, algorithm.next);
+  if (bitString.tag !== 0x03 || bitString.next !== outer.contentEnd ||
+      bitString.contentEnd - bitString.contentStart !== 1953 || bytes[bitString.contentStart] !== 0x00) {
+    throw new TypeError("aston_ml_dsa65_public_key_bit_string_invalid");
   }
 }
 
@@ -101,7 +112,7 @@ export async function assertMlDsa65PublicKeyRegistration(
     throw new TypeError("aston_ml_dsa65_public_key_registration_invalid");
   }
   const der = decodeCanonicalBase64(item.public_key_spki_der_b64);
-  assertSingleDerSequence(der);
+  assertMlDsa65Spki(der);
   if (await sha256Hex(der) !== item.fingerprint_sha256) {
     throw new TypeError("aston_ml_dsa65_public_key_fingerprint_mismatch");
   }
