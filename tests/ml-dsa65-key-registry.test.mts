@@ -208,3 +208,29 @@ test("Q0.4.4: compromise declaration is surfaced as a compromised trust state", 
   });
   assert.equal((await resolved.json() as any).key.status, "compromised");
 });
+
+test("Q0.4.4: rejects pre-activation compromise and preserves compromise precedence after retirement", async () => {
+  const { registry } = createRegistry();
+  const registered = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null));
+  const registrationHash = (await registered.json() as any).event_hash;
+
+  const premature = await post(registry, "/v1/events/append", await makeEvent("KEY_COMPROMISE_DECLARED", 2, registrationHash));
+  assert.equal(premature.status, 409);
+
+  const activated = await post(registry, "/v1/events/append", await makeEvent("KEY_ACTIVATED", 2, registrationHash));
+  assert.equal(activated.status, 201);
+  const activationHash = (await activated.json() as any).event_hash;
+  const retired = await post(registry, "/v1/events/append", await makeEvent("KEY_RETIRED", 3, activationHash));
+  assert.equal(retired.status, 201);
+  const retirementHash = (await retired.json() as any).event_hash;
+  assert.equal((await post(registry, "/v1/events/append", await makeEvent("KEY_COMPROMISE_DECLARED", 4, retirementHash))).status, 201);
+
+  const resolved = await post(registry, "/v1/keys/resolve", {
+    tenant_id: "tenant-alpha", issuer_id: "issuer-alpha", key_id: "mldsa65-key-001",
+  });
+  const body = await resolved.json() as any;
+  assert.equal(resolved.status, 200);
+  assert.equal(body.key.status, "compromised");
+  assert.equal(body.key.valid_until, "2026-12-09T10:03:00.000Z");
+  assert.equal(body.key.compromise_effective_at, "2026-12-09T10:04:00.000Z");
+});
