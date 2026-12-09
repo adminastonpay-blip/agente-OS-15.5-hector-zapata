@@ -100,6 +100,14 @@ test("DC-1 refuses issuance when the KMS/HSM signer binding is absent", async ()
   );
 });
 
+test("DC-1 refuses to sign without an out-of-band pinned public key", async () => {
+  const env = baseEnv({ DECISION_CERTIFICATE_SIGNER_PUBLIC_KEY_B64URL: undefined });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, input),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "SIGNER_UNAVAILABLE",
+  );
+});
+
 test("DC-1 refuses a signer response with a different issuer/key identity", async () => {
   const env = baseEnv({
     DECISION_CERTIFICATE_SIGNER: signer({ issuer_id: "attacker.issuer" }),
@@ -137,6 +145,21 @@ test("DC-1 does not release a certificate when R2 archival fails after D1 commit
   await assert.rejects(
     issueDurableDecisionCertificate(env, identity, input),
     (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "ARCHIVE_UNAVAILABLE",
+  );
+});
+
+test("DC-1 quarantines an existing R2 object whose bytes do not match the certificate digest", async () => {
+  const { DB } = database();
+  const env = baseEnv({
+    DB,
+    DECISION_CERTIFICATE_ARCHIVE: {
+      get: async () => ({ arrayBuffer: async () => new TextEncoder().encode("tampered").buffer }),
+      put: async () => ({ key: "unused" }),
+    },
+  });
+  await assert.rejects(
+    issueDurableDecisionCertificate(env, identity, input),
+    (error: unknown) => error instanceof DurableDecisionCertificateError && error.code === "ARCHIVE_INTEGRITY_MISMATCH",
   );
 });
 
