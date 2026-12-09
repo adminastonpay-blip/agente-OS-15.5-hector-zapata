@@ -169,7 +169,7 @@ function validateTransition(history: RegistryEvent[], next: RegistryEvent): bool
   if (next.event_type === "KEY_REGISTERED") return events.length === 0;
   if (!events.some((event) => event.event_type === "KEY_REGISTERED")) return false;
   if (next.event_type === "KEY_ACTIVATED") {
-    return !events.some((event) => ["KEY_ACTIVATED", "KEY_RETIRED", "KEY_REVOKED"].includes(event.event_type));
+    return !events.some((event) => ["KEY_ACTIVATED", "KEY_RETIRED", "KEY_REVOKED", "KEY_COMPROMISE_DECLARED"].includes(event.event_type));
   }
   if (next.event_type === "KEY_RETIRED") {
     return events.some((event) => event.event_type === "KEY_ACTIVATED") &&
@@ -306,6 +306,9 @@ export class MlDsa65KeyRegistry {
         }
         if (await sha256(canonical(commandForDigest(body))) !== body.approval.command_digest) {
           return Response.json({ ok: false, error: "mldsa65_approved_command_digest_mismatch" }, { status: 403 });
+        }
+        if (history.some((event) => event.issuer_id === body.issuer_id && event.tenant_id !== body.tenant_id)) {
+          return Response.json({ ok: false, error: "mldsa65_issuer_tenant_binding_conflict" }, { status: 409 });
         }
         if (!validateTransition(history, body)) {
           return Response.json({ ok: false, error: "mldsa65_registry_key_transition_invalid" }, { status: 409 });
