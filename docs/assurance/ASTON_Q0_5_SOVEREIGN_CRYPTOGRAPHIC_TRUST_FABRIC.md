@@ -126,3 +126,20 @@ It does not claim ML-DSA-65 is invulnerable, that ASTON is quantum-proof, that a
 ## 13. Immediate next implementation slice
 
 After Q0.4.4 scope is confirmed, the first code slice should be a separately named PQ public-key registry contract and test suite. Keep the current Ed25519 SovereignKeyRegistry unchanged. The PQ registry must validate the exact ML-DSA-65 profile, canonical SPKI encoding and fingerprint, issuer/key scoping, append-only lifecycle, and rejection of private material. Only after those tests pass should a real Durable Object implementation be considered.
+
+
+## 14. Implementation evidence ledger
+
+### Q0.5.1 — issuer identity contract (first implementation slice)
+
+**Status:** Implemented as a versioned validation contract and automated tests on branch `feat/q05-1-issuer-identity-contract`; awaiting CI and review. This is not yet a durable enrollment service or production authorization path.
+
+The first slice defines:
+- Stable tenant-scoped issuer identity descriptors with immutable issuer identifiers, explicit lifecycle status, activation time, and allowlisted environment/workload/purpose scopes.
+- Fail-closed scope checks that bind tenant, issuer, environment, workload, and purpose.
+- Explicit issuer delegation grants constrained to a subset of the delegator's existing scope, with approver and approval reference.
+- Strict field allowlists, duplicate-scope rejection, canonical descriptor serialization, and negative tests for tenant substitution and scope escalation.
+
+**Not yet implemented:** durable identity enrollment/storage, globally enforced issuer uniqueness, authenticated lifecycle mutations, append-only identity/delegation evidence, delegated signer runtime enforcement, independent trust bundle distribution, and AWS KMS/HSM integration. These remain separate implementation slices and must not be inferred from this contract-only milestone.
+
+CI command: `npm run test:issuer-identity`. The Cloudflare CI workflow runs this targeted suite alongside Q0.4.4 tests.

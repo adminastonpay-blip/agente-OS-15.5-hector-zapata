@@ -79,6 +79,9 @@ jobs:
       - name: Q0.4.4 tenant-scoped durable ML-DSA-65 registry tests
         run: npm run test:ml-dsa65-key-registry
 
+      - name: Q0.5.1 sovereign issuer identity and delegation contract tests
+        run: npm run test:issuer-identity
+
       - name: Isolated post-quantum cryptography laboratory (local workerd only)
         run: npm run test:quantum-lab
 
