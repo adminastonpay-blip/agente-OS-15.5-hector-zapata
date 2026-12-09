@@ -1,6 +1,6 @@
 import type { Env, Identity } from "../types";
 import { createObject } from "../ontology";
-import { maskForAgent, restoreFromVault } from "../pii";
+import { maskForAgent, restoreFromVault, requirePiiHmacSecret } from "../pii";
 import { embed, chat } from "../lib/ai";
 
 /**
@@ -243,6 +243,8 @@ export class AgentNode {
     context: string,
     obs: string[]
   ) {
+    // Validate before calling the model: missing/weak secrets must fail closed.
+    const secret = requirePiiHmacSecret(this.env.PII_HMAC_SECRET);
     const r = await chat(this.env, identity, [
       { role: "system", content: `Agente "${role}". Sintetiza veraz y conciso.` },
       {
@@ -250,7 +252,6 @@ export class AgentNode {
         content: `Objetivo: ${goal}\nContexto:\n${context}\nObservaciones:\n${obs.join("\n")}`,
       },
     ]);
-    const secret = this.env.PII_HMAC_SECRET || "aston-edge-default-pii";
     const { masked, vault } = await maskForAgent(
       r.response,
       identity.clearance || "public",
