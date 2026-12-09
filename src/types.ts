@@ -75,6 +75,8 @@ export interface Env {
   DECISION_CERTIFICATE_ISSUER_ID?: string;
   /** Immutable key generation identifier for the active DC-1 signer. */
   DECISION_CERTIFICATE_KEY_ID?: string;
+  /** Out-of-band pinned raw Ed25519 public key (base64url, 32 bytes) used to verify signer responses. */
+  DECISION_CERTIFICATE_SIGNER_PUBLIC_KEY_B64URL?: string;
   /** Ed25519 PKCS#8 key used only to issue short-lived SafetyInterlock approver JWTs. */
   SAFETY_APPROVER_TOKEN_SIGNING_KEY_PKCS8_B64URL?: string;
   /** Raw Ed25519 public key paired with the SafetyInterlock approver token signer. */
