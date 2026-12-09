@@ -17,16 +17,24 @@ const identity: Identity = {
   clearance: "internal",
 };
 
-const signature = btoa(String.fromCharCode(...new Uint8Array(64).fill(7)));
+const testKeys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
+const publicRaw = new Uint8Array(await crypto.subtle.exportKey("raw", testKeys.publicKey));
+const publicKeyB64Url = btoa(String.fromCharCode(...publicRaw)).replace(/=/g, "").replace(/[+]/g, "-").replace(/[/]/g, "_");
 
-function signer(response?: Response): Fetcher {
+function signer(identity: { issuer_id?: string; key_id?: string } = {}): Fetcher {
   return {
-    fetch: async () => response ?? new Response(JSON.stringify({
-      issuer_id: "aston.issuer.test",
-      key_id: "key-dc1-test-01",
-      algorithm: "Ed25519",
-      signature_b64: signature,
-    }), { status: 200, headers: { "content-type": "application/json" } }),
+    fetch: async (request: Request) => {
+      const body = await request.json() as { payload_b64: string };
+      const payload = Uint8Array.from(atob(body.payload_b64), (char) => char.charCodeAt(0));
+      const signed = await crypto.subtle.sign({ name: "Ed25519" }, testKeys.privateKey, payload);
+      const signature = btoa(String.fromCharCode(...new Uint8Array(signed)));
+      return new Response(JSON.stringify({
+        issuer_id: identity.issuer_id ?? "aston.issuer.test",
+        key_id: identity.key_id ?? "key-dc1-test-01",
+        algorithm: "Ed25519",
+        signature_b64: signature,
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    },
   } as unknown as Fetcher;
 }
 
@@ -69,6 +77,7 @@ function baseEnv(overrides: Record<string, unknown> = {}) {
     },
     DECISION_CERTIFICATE_ISSUER_ID: "aston.issuer.test",
     DECISION_CERTIFICATE_KEY_ID: "key-dc1-test-01",
+    DECISION_CERTIFICATE_SIGNER_PUBLIC_KEY_B64URL: publicKeyB64Url,
     CHAT_MODEL: "test-model",
     ...overrides,
   } as unknown as Env;
@@ -93,12 +102,7 @@ test("DC-1 refuses issuance when the KMS/HSM signer binding is absent", async ()
 
 test("DC-1 refuses a signer response with a different issuer/key identity", async () => {
   const env = baseEnv({
-    DECISION_CERTIFICATE_SIGNER: signer(new Response(JSON.stringify({
-      issuer_id: "attacker.issuer",
-      key_id: "key-dc1-test-01",
-      algorithm: "Ed25519",
-      signature_b64: signature,
-    }), { status: 200 })),
+    DECISION_CERTIFICATE_SIGNER: signer({ issuer_id: "attacker.issuer" }),
   });
   await assert.rejects(
     issueDurableDecisionCertificate(env, identity, input),
