@@ -1,6 +1,6 @@
 /**
  * Post-quantum identity helpers (ML-KEM / ML-DSA via webcrypto_modern_algorithms).
- * Falls back gracefully if the runtime does not expose PQC algorithms yet.
+ * ML-DSA signing is strict: unavailable or failing PQC never downgrades to classical crypto.
  */
 
 function b64(buf: ArrayBuffer | Uint8Array): string {
@@ -8,6 +8,16 @@ function b64(buf: ArrayBuffer | Uint8Array): string {
   let s = "";
   for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
   return btoa(s);
+}
+
+export class CryptoError extends Error {
+  readonly code: string;
+
+  constructor(message: string, code: string) {
+    super(message);
+    this.name = "CryptoError";
+    this.code = code;
+  }
 }
 
 export async function pqRuntimeProbe(): Promise<{
@@ -40,28 +50,33 @@ export async function pqRuntimeProbe(): Promise<{
 }
 
 export async function generateAgentIdentity() {
-  const signingKeys = await crypto.subtle
-    .generateKey("ML-DSA-65" as any, true, ["sign", "verify"])
-    .then((key) => ("privateKey" in key ? (key as CryptoKeyPair) : null))
-    .catch(() => null);
+  let signingKeys: CryptoKeyPair;
+  try {
+    const key = await crypto.subtle.generateKey(
+      "ML-DSA-65" as any,
+      true,
+      ["sign", "verify"]
+    );
+    if (!("privateKey" in key)) {
+      throw new Error("ML-DSA-65 provider did not return a key pair");
+    }
+    signingKeys = key as CryptoKeyPair;
+  } catch {
+    throw new CryptoError(
+      "ML-DSA-65 key generation failed; classical fallback is prohibited",
+      "ML_DSA_KEY_GENERATION_FAILED"
+    );
+  }
+
+  // KEM availability remains separately reported; Q0.3 governs its protocol completeness.
   const kemKeys = await crypto.subtle
     .generateKey("ML-KEM-768" as any, true, ["encapsulateBits", "decapsulateBits"] as any)
     .catch(() => null);
 
-  // Classical fallback for environments without PQC
-  let ecdsa: CryptoKeyPair | null = null;
-  if (!signingKeys) {
-    ecdsa = (await crypto.subtle.generateKey(
-      { name: "ECDSA", namedCurve: "P-256" },
-      true,
-      ["sign", "verify"]
-    )) as CryptoKeyPair;
-  }
-
   return {
-    algorithm: signingKeys ? "ML-DSA-65" : "ECDSA-P-256",
+    algorithm: "ML-DSA-65",
     kem: kemKeys ? "ML-KEM-768" : null,
-    signingKeys: signingKeys || ecdsa,
+    signingKeys,
     kemKeys,
   };
 }
@@ -75,8 +90,10 @@ export async function signAction(
     const sig = await crypto.subtle.sign("ML-DSA-65" as any, privateKey, data);
     return { signature: b64(sig), alg: "ML-DSA-65" };
   } catch {
-    const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, privateKey, data);
-    return { signature: b64(sig), alg: "ECDSA-P-256" };
+    throw new CryptoError(
+      "ML-DSA-65 signing failed; classical fallback is prohibited",
+      "ML_DSA_SIGNING_FAILED"
+    );
   }
 }
 

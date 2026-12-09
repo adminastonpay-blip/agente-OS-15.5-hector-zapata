@@ -47,8 +47,8 @@ export async function handleSovereign(
       algorithm: id.algorithm,
       kem: id.kem,
       note: id.kem
-        ? "PQC keys generated in this isolate"
-        : "PQC unavailable — ECDSA fallback; confirm webcrypto_modern_algorithms flag after deploy",
+        ? "ML-DSA-65 and ML-KEM-768 keys generated in this isolate"
+        : "ML-DSA-65 signing key generated; ML-KEM-768 unavailable in this runtime",
     });
   }
 

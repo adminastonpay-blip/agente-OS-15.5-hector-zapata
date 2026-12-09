@@ -39,6 +39,7 @@
     "test:p1-full-integration": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/p1/full-integration.test.mts",
     "test:provenance-characterization": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/provenance-certificate-characterization.test.mts tests/provenance-certificate-consumer-characterization.test.mts",
     "test:quantum-lab": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/quantum-lab/integration.test.mts",
+    "test:crypto-pq-fail-closed": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/crypto-pq-fail-closed.test.mts",
     "test:provenance-consumers": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/provenance-certificate-consumer-characterization.test.mts tests/provenance-certificate-characterization.test.mts",
     "test:decision-certificate-verifier": "node --experimental-loader ./tests/ts-loader.mjs --test tests/decision-certificate-verifier.test.mts",
     "test:decision-certificate-durable": "node --experimental-loader ./tests/ts-loader.mjs --test tests/durable-decision-certificate.test.mts tests/decision-certificate-verifier.test.mts"

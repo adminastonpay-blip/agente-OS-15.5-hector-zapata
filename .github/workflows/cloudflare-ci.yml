@@ -67,6 +67,9 @@ jobs:
       - name: Provenance certificate characterization tests
         run: npm run test:provenance-characterization
 
+      - name: Q0.1 ML-DSA fail-closed regression tests
+        run: npm run test:crypto-pq-fail-closed
+
       - name: Isolated post-quantum cryptography laboratory (local workerd only)
         run: npm run test:quantum-lab
 
