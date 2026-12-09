@@ -73,6 +73,9 @@ jobs:
       - name: Q0.4 AWS KMS ML-DSA-65 signer adapter tests
         run: npm run test:aws-kms-ml-dsa65-adapter
 
+      - name: Q0.4.4 ML-DSA-65 public key registration contract tests
+        run: npm run test:ml-dsa65-public-key-contract
+
       - name: Isolated post-quantum cryptography laboratory (local workerd only)
         run: npm run test:quantum-lab
 
