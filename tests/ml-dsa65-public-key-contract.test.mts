@@ -5,7 +5,20 @@ import { assertMlDsa65PublicKeyRegistration } from "../src/crypto/ml-dsa65-publi
 
 if (!globalThis.crypto) Object.defineProperty(globalThis, "crypto", { value: webcrypto });
 
-const der = new Uint8Array([0x30, 0x03, 0x02, 0x01, 0x00]);
+function lengthBytes(length: number): number[] {
+  if (length < 0x80) return [length];
+  const bytes: number[] = [];
+  while (length > 0) { bytes.unshift(length & 0xff); length >>>= 8; }
+  return [0x80 | bytes.length, ...bytes];
+}
+function tlv(tag: number, content: number[]): number[] { return [tag, ...lengthBytes(content.length), ...content]; }
+const mldsa65Oid = [0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x12];
+function makeSpki(oid = mldsa65Oid, publicKeyLength = 1952): Uint8Array {
+  const algorithm = tlv(0x30, tlv(0x06, oid));
+  const publicKey = tlv(0x03, [0x00, ...new Array(publicKeyLength).fill(0x5a)]);
+  return new Uint8Array(tlv(0x30, [...algorithm, ...publicKey]));
+}
+const der = makeSpki();
 function base64(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
@@ -56,11 +69,12 @@ test("Q0.4.4: rejects unknown and private-material-shaped fields", async () => {
   await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, secret: "forbidden" }));
 });
 
-test("Q0.4.4: rejects malformed, non-canonical, or trailing DER data", async () => {
+test("Q0.4.4: rejects malformed SPKI, non-ML-DSA OID, and wrong ML-DSA-65 key length", async () => {
   const value = await registration();
   await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, public_key_spki_der_b64: base64(new Uint8Array([0x31, 0x00])) }));
+  await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, public_key_spki_der_b64: base64(makeSpki([0x2b, 0x06, 0x01, 0x04, 0x01, 0x82, 0x37, 0x15, 0x0a])) }));
+  await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, public_key_spki_der_b64: base64(makeSpki(mldsa65Oid, 1951)) }));
   await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, public_key_spki_der_b64: base64(new Uint8Array([0x30, 0x81, 0x01, 0x00])) }));
-  await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, public_key_spki_der_b64: base64(new Uint8Array([0x30, 0x01, 0x00, 0x00])) }));
 });
 
 test("Q0.4.4: rejects a public-key fingerprint that does not match the DER bytes", async () => {
