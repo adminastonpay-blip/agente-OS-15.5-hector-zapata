@@ -46,6 +46,7 @@ export interface DecisionCertificateTrustResult {
     | "key_id_missing"
     | "issuer_id_missing"
     | "unsupported_signature_algorithm"
+    | "unsupported_crypto_profile"
     | "key_registry_unavailable"
     | "key_unknown"
     | "key_record_invalid"
@@ -143,6 +144,12 @@ export async function verifyDecisionCertificate(
   if (certificate.sig_alg !== "Ed25519") {
     return makeResult(decisionId, "INDETERMINATE", "unsupported_signature_algorithm");
   }
+  if (certificate.crypto_profile !== undefined && certificate.crypto_profile !== "DC-1") {
+    return makeResult(decisionId, "INDETERMINATE", "unsupported_crypto_profile");
+  }
+  if (certificate.crypto_profile === "DC-1" && certificate.certificate_version !== "1.0") {
+    return makeResult(decisionId, "INVALID", "certificate_malformed");
+  }
 
   let key: DecisionCertificateTrustKey | null;
   try {
@@ -211,11 +218,18 @@ export async function verifyDecisionCertificate(
     if (signatureBytes.byteLength !== 64) {
       return makeResult(decisionId, "INVALID", "signature_invalid", key.status, false);
     }
+    const canonicalBytes = new TextEncoder().encode(canonicalJson(signedFields));
+    const signingBytes = certificate.crypto_profile === "DC-1"
+      ? new Uint8Array([
+          ...new TextEncoder().encode("ASTON:DecisionCertificate:DC-1\\0"),
+          ...canonicalBytes,
+        ])
+      : canonicalBytes;
     const valid = await crypto.subtle.verify(
       { name: "Ed25519" },
       publicKey,
       signatureBytes,
-      new TextEncoder().encode(canonicalJson(signedFields)),
+      signingBytes,
     );
     if (!valid) return makeResult(decisionId, "INVALID", "signature_invalid", key.status, false);
     return makeResult(decisionId, "VALID", "verified", key.status, true);
