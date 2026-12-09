@@ -36,6 +36,10 @@ export interface Env {
   AUPC_TRUST_REGISTRY?: Fetcher;
   /** Independent cryptographic timestamp/transparency proof verifier for AUPC receipts. */
   AUPC_TIMESTAMP_VERIFIER?: Fetcher;
+  /** Private KMS/HSM-backed DecisionCertificate signing service; never stores raw keys in Worker. */
+  DECISION_CERTIFICATE_SIGNER?: Fetcher;
+  /** Dedicated R2 archive required before DC-1 issuance can be released. */
+  DECISION_CERTIFICATE_ARCHIVE?: R2Bucket;
   ETL_QUEUE?: Queue;
   MISSIONS?: Queue;
   HYPERDRIVE?: Hyperdrive;
@@ -67,6 +71,10 @@ export interface Env {
   AUPC_SIGNING_KEY_PKCS8_B64URL?: string;
   /** Public identifier for the active AUPC signing key. */
   AUPC_KEY_ID?: string;
+  /** Stable operator-provisioned DecisionCertificate issuer identity. */
+  DECISION_CERTIFICATE_ISSUER_ID?: string;
+  /** Immutable key generation identifier for the active DC-1 signer. */
+  DECISION_CERTIFICATE_KEY_ID?: string;
   /** Ed25519 PKCS#8 key used only to issue short-lived SafetyInterlock approver JWTs. */
   SAFETY_APPROVER_TOKEN_SIGNING_KEY_PKCS8_B64URL?: string;
   /** Raw Ed25519 public key paired with the SafetyInterlock approver token signer. */
