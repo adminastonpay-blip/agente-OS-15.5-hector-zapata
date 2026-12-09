@@ -1,8 +1,13 @@
-import ts from "typescript";
+import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+
+// Keep the script loader's TypeScript compiler API loading consistent with
+// the test loader when running under Node's ESM loader hooks.
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
 
 export async function resolve(specifier, context, nextResolve) {
   if (specifier.startsWith(".") && !path.extname(specifier)) {
