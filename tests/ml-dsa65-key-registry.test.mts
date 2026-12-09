@@ -139,7 +139,7 @@ test("Q0.4.4: rejects non-ML-DSA OIDs and private material before persistence", 
   const { approval, ...command } = invalid;
   const { command_digest: _digest, ...approvedFields } = approval;
   invalid.approval.command_digest = await sha(canonical({ ...command, approval: approvedFields }));
-  assert.equal((await post(registry, "/v1/events/append", invalid)).status, 503);
+  assert.equal((await post(registry, "/v1/events/append", invalid)).status, 400);
   assert.equal(sql.rows.length, 0);
 
   const privateField = await makeEvent("KEY_REGISTERED", 1, null);
