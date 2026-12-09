@@ -196,16 +196,23 @@ async function archiveAndFinalize(
     throw new DurableDecisionCertificateError("ARCHIVE_UNAVAILABLE");
   }
   const bucket = env.DECISION_CERTIFICATE_ARCHIVE;
+  const quarantine = async () => {
+    try {
+      await env.DB!.batch([
+        env.DB!.prepare("UPDATE decision_certificate_issuance SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
+        env.DB!.prepare("UPDATE decision_certificate_outbox SET status = 'QUARANTINED', last_error_code = 'ARCHIVE_INTEGRITY_MISMATCH', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
+      ]);
+    } catch {
+      throw new DurableDecisionCertificateError("D1_PERSISTENCE_FAILED");
+    }
+    throw new DurableDecisionCertificateError("ARCHIVE_INTEGRITY_MISMATCH");
+  };
   try {
     const existing = await bucket.get(record.object_key);
     if (existing) {
       const existingBytes = new Uint8Array(await existing.arrayBuffer());
       if (await sha256Hex(new TextDecoder().decode(existingBytes)) !== record.certificate_digest) {
-        await env.DB.batch([
-          env.DB.prepare("UPDATE decision_certificate_issuance SET status = 'QUARANTINED', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
-          env.DB.prepare("UPDATE decision_certificate_outbox SET status = 'QUARANTINED', last_error_code = 'ARCHIVE_INTEGRITY_MISMATCH', updated_at = ? WHERE tenant = ? AND decision_id = ?").bind(Date.now(), record.tenant, record.decision_id),
-        ]);
-        throw new DurableDecisionCertificateError("ARCHIVE_INTEGRITY_MISMATCH");
+        await quarantine();
       }
     } else {
       await bucket.put(record.object_key, record.payload, {
@@ -214,7 +221,7 @@ async function archiveAndFinalize(
       });
       const check = await bucket.get(record.object_key);
       if (!check || await sha256Hex(new TextDecoder().decode(await check.arrayBuffer())) !== record.certificate_digest) {
-        throw new DurableDecisionCertificateError("ARCHIVE_INTEGRITY_MISMATCH");
+        await quarantine();
       }
     }
   } catch (error) {
