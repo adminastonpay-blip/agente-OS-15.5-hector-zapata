@@ -148,6 +148,15 @@ test("Q0.4.4: rejects non-ML-DSA OIDs and private material before persistence", 
   assert.equal(sql.rows.length, 0);
 });
 
+test("Q0.4.4: issuer IDs cannot be rebound across tenants", async () => {
+  const { registry } = createRegistry();
+  const first = await post(registry, "/v1/events/append", await makeEvent("KEY_REGISTERED", 1, null, "tenant-alpha", "issuer-shared"));
+  assert.equal(first.status, 201);
+  const hash = (await first.json() as any).event_hash;
+  const collision = await makeEvent("KEY_REGISTERED", 2, hash, "tenant-beta", "issuer-shared", "key-beta");
+  assert.equal((await post(registry, "/v1/events/append", collision)).status, 409);
+});
+
 test("Q0.4.4: enforces lifecycle order and prevents key ID reuse within an issuer", async () => {
   const { registry } = createRegistry();
   const registered = await makeEvent("KEY_REGISTERED", 1, null);
