@@ -289,6 +289,10 @@ export class MlDsa65KeyRegistry {
       if (!validEventShape(body) || body.event_hash !== undefined) {
         return Response.json({ ok: false, error: "invalid_mldsa65_registry_event" }, { status: 400 });
       }
+      if (body.event_type === "KEY_REGISTERED") {
+        try { await assertMlDsa65PublicKeyRegistration(registrationFor(body)); }
+        catch { return Response.json({ ok: false, error: "invalid_mldsa65_public_key" }, { status: 400 }); }
+      }
       try {
         const history = await this.readHistory();
         const latest = history[history.length - 1];
@@ -305,9 +309,6 @@ export class MlDsa65KeyRegistry {
         }
         if (!validateTransition(history, body)) {
           return Response.json({ ok: false, error: "mldsa65_registry_key_transition_invalid" }, { status: 409 });
-        }
-        if (body.event_type === "KEY_REGISTERED") {
-          await assertMlDsa65PublicKeyRegistration(registrationFor(body));
         }
         const eventHash = await sha256(canonical(body));
         const persisted = { ...body, event_hash: eventHash };
