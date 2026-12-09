@@ -179,7 +179,8 @@ function validateTransition(history: RegistryEvent[], next: RegistryEvent): bool
     return events.some((event) => event.event_type === "KEY_ACTIVATED") &&
       !events.some((event) => event.event_type === "KEY_REVOKED");
   }
-  return !events.some((event) => event.event_type === "KEY_COMPROMISE_DECLARED");
+  return events.some((event) => event.event_type === "KEY_ACTIVATED") &&
+    !events.some((event) => event.event_type === "KEY_COMPROMISE_DECLARED");
 }
 
 function project(events: RegistryEvent[], tenantId: string, issuerId: string, keyId: string): ProjectedKey | null {
@@ -211,7 +212,7 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
     } else if (event.event_type === "KEY_COMPROMISE_DECLARED") {
       if (compromiseAt !== null) throw new Error("mldsa65_registry_transition_invalid");
       compromiseAt = event.effective_at;
-      if (status === "active") status = "compromised";
+      status = "compromised";
     }
   }
   if (!activatedAt) throw new Error("mldsa65_registry_key_not_activated");
