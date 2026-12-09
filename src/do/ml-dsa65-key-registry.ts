@@ -55,7 +55,7 @@ interface ProjectedKey {
   encoding: "DER-SPKI";
   public_key_spki_der_b64: string;
   fingerprint_sha256: string;
-  status: "active" | "retired" | "revoked";
+  status: "active" | "retired" | "revoked" | "compromised";
   valid_from: string;
   valid_until: string | null;
   revoked_at: string | null;
@@ -211,6 +211,7 @@ function project(events: RegistryEvent[], tenantId: string, issuerId: string, ke
     } else if (event.event_type === "KEY_COMPROMISE_DECLARED") {
       if (compromiseAt !== null) throw new Error("mldsa65_registry_transition_invalid");
       compromiseAt = event.effective_at;
+      if (status === "active") status = "compromised";
     }
   }
   if (!activatedAt) throw new Error("mldsa65_registry_key_not_activated");
