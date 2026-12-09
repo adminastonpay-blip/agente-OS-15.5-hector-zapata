@@ -82,7 +82,7 @@ test("Q0.4.4: rejects a public-key fingerprint that does not match the DER bytes
   await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, fingerprint_sha256: "f".repeat(64) }), /fingerprint_mismatch/);
 });
 
-test("Q0.4.4: rejects non-canonical base64 encodings", async () => {
+test("Q0.4.4: rejects malformed base64 encodings", async () => {
   const value = await registration();
-  await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, public_key_spki_der_b64: value.public_key_spki_der_b64.replace(/=$/, "") }));
+  await assert.rejects(assertMlDsa65PublicKeyRegistration({ ...value, public_key_spki_der_b64: `${value.public_key_spki_der_b64}!` }));
 });

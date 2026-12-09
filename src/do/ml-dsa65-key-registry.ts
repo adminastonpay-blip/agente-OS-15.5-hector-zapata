@@ -1,7 +1,7 @@
 import {
   assertMlDsa65PublicKeyRegistration,
   type MlDsa65PublicKeyRegistration,
-} from "../crypto/ml-dsa65-public-key-contract.ts";
+} from "../crypto/ml-dsa65-public-key-contract";
 
 type EventType = "KEY_REGISTERED" | "KEY_ACTIVATED" | "KEY_RETIRED" | "KEY_REVOKED" | "KEY_COMPROMISE_DECLARED";
 
