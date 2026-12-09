@@ -121,27 +121,34 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
+
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Start local Worker and exercise SAFETY Durable Object
         shell: bash
         run: |
           set -euo pipefail
+
           state_dir="$(mktemp -d /tmp/aston-miniflare.XXXXXX)"
           log_file="/tmp/aston-miniflare.log"
           response_file="/tmp/aston-miniflare-health.json"
+
           npx wrangler dev --local --ip 127.0.0.1 --port 8787 --persist-to "$state_dir" >"$log_file" 2>&1 &
           wrangler_pid=$!
+
           cleanup() {
             kill "$wrangler_pid" 2>/dev/null || true
             wait "$wrangler_pid" 2>/dev/null || true
             rm -rf "$state_dir"
           }
           trap cleanup EXIT
+
           ready=0
           for attempt in $(seq 1 45); do
             if curl --connect-timeout 1 --max-time 3 --silent --show-error --fail http://127.0.0.1:8787/health --output "$response_file"; then
@@ -154,13 +161,16 @@ jobs:
             fi
             sleep 1
           done
+
           if [[ "$ready" != "1" ]]; then
             cat "$log_file"
             exit 1
           fi
+
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
           import { readFileSync } from "node:fs";
+
           const health = JSON.parse(readFileSync("/tmp/aston-miniflare-health.json", "utf8"));
           assert.equal(health.ok, true, "Worker /health must return ok=true");
           assert.equal(health.service, "ASTON OS", "Unexpected Worker identity");
@@ -168,6 +178,7 @@ jobs:
           console.log("PASS: local Worker booted and /health returned 200.");
           console.log("PASS: /health passed through the request guard backed by the local SAFETY Durable Object.");
           NODE
+
           cat "$log_file"
 
   miniflare-safety-do-direct:
@@ -177,27 +188,34 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
+
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Start isolated SAFETY DO and verify SQLite-backed rate windows
         shell: bash
         run: |
           set -euo pipefail
+
           state_dir="$(mktemp -d /tmp/aston-miniflare-safety.XXXXXX)"
           log_file="/tmp/aston-miniflare-safety.log"
           response_file="/tmp/aston-miniflare-safety.json"
+
           npx wrangler dev --config wrangler.miniflare.toml --local --ip 127.0.0.1 --port 8788 --persist-to "$state_dir" >"$log_file" 2>&1 &
           wrangler_pid=$!
+
           cleanup() {
             kill "$wrangler_pid" 2>/dev/null || true
             wait "$wrangler_pid" 2>/dev/null || true
             rm -rf "$state_dir"
           }
           trap cleanup EXIT
+
           ready=0
           for attempt in $(seq 1 45); do
             if curl --connect-timeout 1 --max-time 5 --silent --show-error --fail http://127.0.0.1:8788/ --output "$response_file"; then
@@ -210,14 +228,17 @@ jobs:
             fi
             sleep 1
           done
+
           if [[ "$ready" != "1" ]]; then
             cat "$log_file"
             cat "$response_file" 2>/dev/null || true
             exit 1
           fi
+
           node --input-type=module <<'NODE'
           import assert from "node:assert/strict";
           import { readFileSync } from "node:fs";
+
           const result = JSON.parse(readFileSync("/tmp/aston-miniflare-safety.json", "utf8"));
           assert.equal(result.ok, true, JSON.stringify(result));
           assert.equal(result.checks?.[0]?.body?.remaining, 2);
@@ -226,6 +247,7 @@ jobs:
           console.log("PASS: SafetyInterlock instantiated in local SQLite Durable Object storage.");
           console.log("PASS: two sequential rate-limit checks persisted and incremented the same local window.");
           NODE
+
           cat "$log_file"
 
   miniflare-aupc-receipt-do:
@@ -235,20 +257,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
+
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Verify SQLite idempotency, tenant isolation, and restart persistence
         shell: bash
         run: |
           set -euo pipefail
+
           state_dir="$(mktemp -d /tmp/aston-miniflare-aupc.XXXXXX)"
           log_file="/tmp/aston-miniflare-aupc.log"
           response_file="/tmp/aston-miniflare-aupc.json"
           wrangler_pid=""
+
           stop_worker() {
             if [[ -n "$wrangler_pid" ]]; then
               kill "$wrangler_pid" 2>/dev/null || true
@@ -261,6 +288,7 @@ jobs:
             rm -rf "$state_dir"
           }
           trap cleanup EXIT
+
           start_worker() {
             npx wrangler dev --config wrangler.miniflare-aupc.toml --local --ip 127.0.0.1 --port 8789 --persist-to "$state_dir" >"$log_file" 2>&1 &
             wrangler_pid=$!
@@ -281,6 +309,7 @@ jobs:
               exit 1
             fi
           }
+
           start_worker
           curl --connect-timeout 2 --max-time 10 --silent --show-error --fail "http://127.0.0.1:8789/?mode=seed" --output "$response_file"
           node --input-type=module <<'NODE'
@@ -292,6 +321,7 @@ jobs:
           assert.equal(result.tenantB.created, true);
           console.log("PASS: AUPC receipts were durably inserted in isolated tenant SQLite objects.");
           NODE
+
           stop_worker
           start_worker
           curl --connect-timeout 2 --max-time 10 --silent --show-error --fail "http://127.0.0.1:8789/?mode=verify" --output "$response_file"
@@ -309,6 +339,7 @@ jobs:
           console.log("PASS: duplicate issuance returned the original receipt after Worker restart.");
           console.log("PASS: cross-tenant lookup disclosed no receipt and changed evidence was rejected.");
           NODE
+
           cat "$log_file"
 
   miniflare-aupc-key-registry-do:
@@ -318,20 +349,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
       - name: Setup Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 22
+
       - name: Install locked dependencies without lifecycle scripts
         run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Verify append-only lifecycle and SQLite restart persistence
         shell: bash
         run: |
           set -euo pipefail
+
           state_dir="$(mktemp -d /tmp/aston-miniflare-registry.XXXXXX)"
           log_file="/tmp/aston-miniflare-registry.log"
           response_file="/tmp/aston-miniflare-registry.json"
           wrangler_pid=""
+
           stop_worker() {
             if [[ -n "$wrangler_pid" ]]; then
               kill "$wrangler_pid" 2>/dev/null || true
@@ -344,6 +380,7 @@ jobs:
             rm -rf "$state_dir"
           }
           trap cleanup EXIT
+
           start_worker() {
             npx wrangler dev --config wrangler.miniflare-key-registry.toml --local --ip 127.0.0.1 --port 8790 --persist-to "$state_dir" >"$log_file" 2>&1 &
             wrangler_pid=$!
@@ -364,6 +401,7 @@ jobs:
               exit 1
             fi
           }
+
           start_worker
           curl --connect-timeout 2 --max-time 10 --silent --show-error --fail "http://127.0.0.1:8790/?mode=seed" --output "$response_file"
           node --input-type=module <<'NODE'
@@ -376,6 +414,7 @@ jobs:
           assert.equal(result.revoked, 201);
           console.log("PASS: registry appended REGISTERED, ACTIVATED and REVOKED events.");
           NODE
+
           stop_worker
           start_worker
           curl --connect-timeout 2 --max-time 10 --silent --show-error --fail "http://127.0.0.1:8790/?mode=verify" --output "$response_file"
@@ -391,4 +430,5 @@ jobs:
           assert.equal(result.key.compromise_effective_at, null);
           console.log("PASS: SQLite registry history survived Worker restart and projected revocation separately.");
           NODE
+
           cat "$log_file"
