@@ -221,7 +221,7 @@ export async function verifyDecisionCertificate(
     const canonicalBytes = new TextEncoder().encode(canonicalJson(signedFields));
     const signingBytes = certificate.crypto_profile === "DC-1"
       ? new Uint8Array([
-          ...new TextEncoder().encode("ASTON:DecisionCertificate:DC-1\\0"),
+          ...new TextEncoder().encode("ASTON:DecisionCertificate:DC-1\0"),
           ...canonicalBytes,
         ])
       : canonicalBytes;
