@@ -82,7 +82,7 @@ async function sha256Hex(bytes: Uint8Array): Promise<string> {
 /** Validates the registration envelope, canonical DER container, and fingerprint. */
 export async function assertMlDsa65PublicKeyRegistration(
   value: unknown,
-): Promise< asserts value is MlDsa65PublicKeyRegistration > {
+): Promise<MlDsa65PublicKeyRegistration> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError("aston_ml_dsa65_public_key_registration_invalid");
   }
@@ -105,4 +105,5 @@ export async function assertMlDsa65PublicKeyRegistration(
   if (await sha256Hex(der) !== item.fingerprint_sha256) {
     throw new TypeError("aston_ml_dsa65_public_key_fingerprint_mismatch");
   }
+  return value as MlDsa65PublicKeyRegistration;
 }
