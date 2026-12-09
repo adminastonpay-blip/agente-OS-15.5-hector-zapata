@@ -76,6 +76,9 @@ jobs:
       - name: Q0.4.4 ML-DSA-65 public key registration contract tests
         run: npm run test:ml-dsa65-public-key-contract
 
+      - name: Q0.4.4 tenant-scoped durable ML-DSA-65 registry tests
+        run: npm run test:ml-dsa65-key-registry
+
       - name: Isolated post-quantum cryptography laboratory (local workerd only)
         run: npm run test:quantum-lab
 
