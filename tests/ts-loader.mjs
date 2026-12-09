@@ -1,8 +1,13 @@
-import ts from "typescript";
+import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
+
+// Load TypeScript through Node's CommonJS resolver so its compiler API enums
+// are available consistently inside Node's ESM loader hooks.
+const require = createRequire(import.meta.url);
+const ts = require("typescript");
 
 export async function resolve(specifier, context, nextResolve) {
   if (specifier.startsWith(".") && !path.extname(specifier)) {
