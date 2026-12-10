@@ -75,6 +75,15 @@ export function authorizeApiRequest(
   }
 
   const method = req.method.toUpperCase();
+  // Issuer identity history is a privileged, explicitly scoped read.
+  // Keep this check before the generic authenticated-read allowance.
+  if (method === "GET" && path === "/v1/issuer-identities/history") {
+    if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
+    return identity.method === "access" && (identity.roles.includes("issuer_admin") || identity.roles.includes("approver") || identity.roles.includes("issuer_auditor"))
+      ? { allowed: true }
+      : { allowed: false, status: 403, error: "privileged_role_required" };
+  }
+
   if (method === "GET" || method === "HEAD") {
     if (PUBLIC_READ_PATHS.has(path)) return { allowed: true };
     if (identity.method === "public") {
@@ -87,13 +96,7 @@ export function authorizeApiRequest(
     return { allowed: true };
   }
 
-  // Issuer lifecycle operations use narrowly scoped, independently authenticated roles.
-  if (method === "GET" && path === "/v1/issuer-identities/history") {
-    if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
-    return identity.method === "access" && (identity.roles.includes("issuer_admin") || identity.roles.includes("approver") || identity.roles.includes("issuer_auditor"))
-      ? { allowed: true }
-      : { allowed: false, status: 403, error: "privileged_role_required" };
-  }
+  // Issuer lifecycle writes use narrowly scoped, independently authenticated roles.
   if (method === "POST" && path === "/v1/issuer-identities/approve") {
     if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
     return identity.method === "access" && identity.roles.includes("approver")
