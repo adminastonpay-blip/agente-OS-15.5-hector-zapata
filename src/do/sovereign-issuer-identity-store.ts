@@ -206,6 +206,15 @@ export class SovereignIssuerIdentityStore {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/v1/issuer-events/head") {
+      try {
+        const events = await this.history();
+        const latest = events[events.length - 1];
+        return Response.json({ ok: true, version: events.length, event_hash: latest?.event_hash ?? null });
+      } catch {
+        return Response.json({ ok: false, error: "issuer_identity_history_unavailable" }, { status: 503 });
+      }
+    }
     if (request.method === "POST" && url.pathname === "/v1/issuer-events/append") {
       const body = await request.json<unknown>().catch(() => null);
       if (!validEvent(body) || body.event_hash !== undefined)
