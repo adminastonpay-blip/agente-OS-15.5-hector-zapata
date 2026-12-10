@@ -164,7 +164,24 @@ export class SovereignIssuerIdentityStore {
 
   private async append(event: LifecycleEvent): Promise<Response> {
     try {
+      // Validate the complete append-only chain before accepting even an idempotent replay.
+      // Otherwise a replay could return a stored hash while bypassing detection of ledger tampering.
       const history = await this.history();
+      const existingRows = this.sql.exec(
+        "SELECT event_json,event_hash,version FROM aston_issuer_identity_events WHERE event_id = ?",
+        event.event_id,
+      ).toArray() as unknown as Array<{ event_json: string; event_hash: string; version: number }>;
+      if (existingRows.length > 0) {
+        const existing = JSON.parse(existingRows[0].event_json) as LifecycleEvent;
+        const { event_hash: _existingHash, ...existingCommand } = existing;
+        if (canonical(existingCommand) !== canonical(event)) {
+          return Response.json({ ok: false, error: "issuer_identity_event_id_conflict" }, { status: 409 });
+        }
+        return Response.json({
+          ok: true, idempotent: true, version: existingRows[0].version,
+          event_hash: existingRows[0].event_hash,
+        }, { status: 200 });
+      }
       const latest = history[history.length - 1];
       if (event.version !== history.length + 1 || event.previous_event_hash !== (latest?.event_hash ?? null))
         return Response.json({ ok: false, error: "issuer_identity_sequence_conflict" }, { status: 409 });
@@ -189,6 +206,15 @@ export class SovereignIssuerIdentityStore {
 
   async fetch(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/v1/issuer-events/head") {
+      try {
+        const events = await this.history();
+        const latest = events[events.length - 1];
+        return Response.json({ ok: true, version: events.length, event_hash: latest?.event_hash ?? null });
+      } catch {
+        return Response.json({ ok: false, error: "issuer_identity_history_unavailable" }, { status: 503 });
+      }
+    }
     if (request.method === "POST" && url.pathname === "/v1/issuer-events/append") {
       const body = await request.json<unknown>().catch(() => null);
       if (!validEvent(body) || body.event_hash !== undefined)

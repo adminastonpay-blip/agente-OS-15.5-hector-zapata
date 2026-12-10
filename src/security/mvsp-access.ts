@@ -87,6 +87,26 @@ export function authorizeApiRequest(
     return { allowed: true };
   }
 
+  // Issuer lifecycle operations use narrowly scoped, independently authenticated roles.
+  if (method === "GET" && path === "/v1/issuer-identities/history") {
+    if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
+    return identity.method === "access" && (identity.roles.includes("issuer_admin") || identity.roles.includes("approver") || identity.roles.includes("issuer_auditor"))
+      ? { allowed: true }
+      : { allowed: false, status: 403, error: "privileged_role_required" };
+  }
+  if (method === "POST" && path === "/v1/issuer-identities/approve") {
+    if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
+    return identity.method === "access" && identity.roles.includes("approver")
+      ? { allowed: true }
+      : { allowed: false, status: 403, error: "privileged_role_required" };
+  }
+  if (method === "POST" && path === "/v1/issuer-identities/commit") {
+    if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
+    return identity.method === "access" && identity.roles.includes("issuer_admin")
+      ? { allowed: true }
+      : { allowed: false, status: 403, error: "privileged_role_required" };
+  }
+
   // Policy mutation is a dedicated governance capability, not a generic
   // admin/executor write. The role must come from the verified identity.
   if (path === "/v1/access/policies" && method === "POST") {

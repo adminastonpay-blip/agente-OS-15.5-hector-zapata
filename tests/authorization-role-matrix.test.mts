@@ -9,6 +9,9 @@ const identities: Record<string, Identity> = {
   executor: { actor: "executor", method: "access", tenant: "tenant-a", roles: ["executor"], clearance: "internal" },
   admin: { actor: "admin", method: "access", tenant: "tenant-a", roles: ["admin", "executor"], clearance: "confidential" },
   policy_admin: { actor: "policy-admin", method: "access", tenant: "tenant-a", roles: ["policy_admin"], clearance: "confidential" },
+  issuer_admin: { actor: "issuer-admin", method: "access", tenant: "tenant-a", roles: ["issuer_admin"], clearance: "confidential" },
+  issuer_auditor: { actor: "issuer-auditor", method: "access", tenant: "tenant-a", roles: ["issuer_auditor"], clearance: "confidential" },
+  approver: { actor: "approver", method: "access", tenant: "tenant-a", roles: ["approver"], clearance: "confidential" },
   sensor: { actor: "sensor", method: "sensor", tenant: "ops", roles: ["sensor"], clearance: "secret" },
   apikey: { actor: "apikey:test", method: "apikey", tenant: "default", roles: ["admin", "executor"], clearance: "confidential" },
 };
@@ -94,4 +97,36 @@ test("role composition is explicit: policy_admin alone is not executor and senso
     authorizeApiRequest(req("POST", "/v1/operations/run"), "/v1/operations/run", sensorAndViewer),
     { allowed: false, status: 403, error: "privileged_role_required" },
   );
+});
+
+test("issuer lifecycle writes require distinct dedicated Cloudflare Access roles", () => {
+  assert.deepEqual(decision("anonymous", "POST", "/v1/issuer-identities/approve"), {
+    allowed: false, status: 401, error: "authentication_required",
+  });
+  assert.deepEqual(decision("approver", "POST", "/v1/issuer-identities/approve"), { allowed: true });
+  assert.deepEqual(decision("issuer_admin", "POST", "/v1/issuer-identities/approve"), {
+    allowed: false, status: 403, error: "privileged_role_required",
+  });
+  assert.deepEqual(decision("anonymous", "POST", "/v1/issuer-identities/commit"), {
+    allowed: false, status: 401, error: "authentication_required",
+  });
+  assert.deepEqual(decision("issuer_admin", "POST", "/v1/issuer-identities/commit"), { allowed: true });
+  assert.deepEqual(decision("approver", "POST", "/v1/issuer-identities/commit"), {
+    allowed: false, status: 403, error: "privileged_role_required",
+  });
+  assert.deepEqual(decision("apikey", "POST", "/v1/issuer-identities/commit"), {
+    allowed: false, status: 403, error: "privileged_role_required",
+  });
+});
+
+test("issuer identity history is limited to explicitly scoped Access readers", () => {
+  assert.deepEqual(decision("anonymous", "GET", "/v1/issuer-identities/history"), {
+    allowed: false, status: 401, error: "authentication_required",
+  });
+  assert.deepEqual(decision("apikey", "GET", "/v1/issuer-identities/history"), {
+    allowed: false, status: 403, error: "privileged_role_required",
+  });
+  assert.deepEqual(decision("issuer_admin", "GET", "/v1/issuer-identities/history"), { allowed: true });
+  assert.deepEqual(decision("approver", "GET", "/v1/issuer-identities/history"), { allowed: true });
+  assert.deepEqual(decision("issuer_auditor", "GET", "/v1/issuer-identities/history"), { allowed: true });
 });

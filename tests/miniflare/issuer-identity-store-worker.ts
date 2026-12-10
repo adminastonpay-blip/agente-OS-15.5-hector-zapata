@@ -42,17 +42,38 @@ export default {
     const base = "https://issuer-identity.internal";
     if (mode === "seed") {
       let previous: string | null = null;
+      let finalEvent: Record<string, any> | null = null;
       for (const type of ["ISSUER_ENROLLED", "ISSUER_ACTIVATED", "ISSUER_SUSPENDED"] as const) {
         const version = previous === null ? 1 : type === "ISSUER_ACTIVATED" ? 2 : 3;
+        finalEvent = await event(type, version, previous);
         const response = await stub.fetch(base + "/v1/issuer-events/append", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify(await event(type, version, previous)),
+          body: JSON.stringify(finalEvent),
         });
         const body = await response.json() as any;
         if (response.status !== 201) return Response.json({ ok: false, status: response.status, body }, { status: 500 });
         previous = body.event_hash;
       }
-      return Response.json({ ok: true, version: 3 });
+      if (!finalEvent) return Response.json({ ok: false, error: "missing_final_event" }, { status: 500 });
+      const replay = await stub.fetch(base + "/v1/issuer-events/append", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(finalEvent),
+      });
+      const replayBody = await replay.json() as any;
+      const conflicting = structuredClone(finalEvent);
+      conflicting.reason_code = "different-command";
+      const approval = conflicting.approval as Record<string, unknown>;
+      const { command_digest: _digest, ...approved } = approval;
+      approval.command_digest = await sha(canonical({ ...conflicting, approval: approved }));
+      const conflict = await stub.fetch(base + "/v1/issuer-events/append", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(conflicting),
+      });
+      const conflictBody = await conflict.json() as any;
+      const ok = replay.status === 200 && replayBody.idempotent === true &&
+        replayBody.version === 3 && conflict.status === 409 &&
+        conflictBody.error === "issuer_identity_event_id_conflict";
+      return Response.json({ ok, version: 3, replayStatus: replay.status,
+        replayIdempotent: replayBody.idempotent, conflictingReplayStatus: conflict.status },
+        { status: ok ? 200 : 500 });
     }
     if (mode === "verify") {
       const resolved = await stub.fetch(base + "/v1/issuers/resolve?tenant_id=tenant-alpha&issuer_id=issuer-primary");
@@ -60,10 +81,15 @@ export default {
       const crossTenant = await stub.fetch(base + "/v1/issuers/resolve?tenant_id=tenant-beta&issuer_id=issuer-primary");
       const history = await stub.fetch(base + "/v1/issuer-events/history?tenant_id=tenant-alpha&issuer_id=issuer-primary");
       const events = await history.json() as any;
+      const head = await stub.fetch(base + "/v1/issuer-events/head");
+      const headBody = await head.json() as any;
       const ok = resolved.status === 200 && identity.identity?.status === "suspended" &&
-        identity.version === 3 && crossTenant.status === 404 && events.events?.length === 3;
+        identity.version === 3 && crossTenant.status === 404 && events.events?.length === 3 &&
+        head.status === 200 && headBody.version === 3 &&
+        headBody.event_hash === events.events?.[2]?.event_hash;
       return Response.json({ ok, status: resolved.status, lifecycle: identity.identity?.status,
-        crossTenantStatus: crossTenant.status, historyLength: events.events?.length }, { status: ok ? 200 : 500 });
+        crossTenantStatus: crossTenant.status, historyLength: events.events?.length,
+        headVersion: headBody.version }, { status: ok ? 200 : 500 });
     }
     return Response.json({ ok: false, error: "unknown_mode" }, { status: 400 });
   },
