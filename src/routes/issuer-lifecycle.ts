@@ -57,7 +57,11 @@ function canAct(identity: Identity): boolean {
   return identity.method === "access" && !!identity.actor && !!identity.tenant &&
     identity.roles.includes("issuer_admin");
 }
-function canRead(identity: Identity): boolean {\n  return identity.method === "access" && !!identity.actor && !!identity.tenant &&\n    (identity.roles.includes("issuer_admin") || identity.roles.includes("approver") || identity.roles.includes("issuer_auditor"));\n}\nfunction canApprove(identity: Identity): boolean {
+function canRead(identity: Identity): boolean {
+  return identity.method === "access" && !!identity.actor && !!identity.tenant &&
+    (identity.roles.includes("issuer_admin") || identity.roles.includes("approver") || identity.roles.includes("issuer_auditor"));
+}
+function canApprove(identity: Identity): boolean {
   return identity.method === "access" && !!identity.actor && !!identity.tenant &&
     identity.roles.includes("approver");
 }
