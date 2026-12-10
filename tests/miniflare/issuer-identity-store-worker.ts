@@ -42,17 +42,38 @@ export default {
     const base = "https://issuer-identity.internal";
     if (mode === "seed") {
       let previous: string | null = null;
+      let finalEvent: Record<string, any> | null = null;
       for (const type of ["ISSUER_ENROLLED", "ISSUER_ACTIVATED", "ISSUER_SUSPENDED"] as const) {
         const version = previous === null ? 1 : type === "ISSUER_ACTIVATED" ? 2 : 3;
+        finalEvent = await event(type, version, previous);
         const response = await stub.fetch(base + "/v1/issuer-events/append", {
           method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify(await event(type, version, previous)),
+          body: JSON.stringify(finalEvent),
         });
         const body = await response.json() as any;
         if (response.status !== 201) return Response.json({ ok: false, status: response.status, body }, { status: 500 });
         previous = body.event_hash;
       }
-      return Response.json({ ok: true, version: 3 });
+      if (!finalEvent) return Response.json({ ok: false, error: "missing_final_event" }, { status: 500 });
+      const replay = await stub.fetch(base + "/v1/issuer-events/append", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(finalEvent),
+      });
+      const replayBody = await replay.json() as any;
+      const conflicting = structuredClone(finalEvent);
+      conflicting.reason_code = "different-command";
+      const approval = conflicting.approval as Record<string, unknown>;
+      const { command_digest: _digest, ...approved } = approval;
+      approval.command_digest = await sha(canonical({ ...conflicting, approval: approved }));
+      const conflict = await stub.fetch(base + "/v1/issuer-events/append", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(conflicting),
+      });
+      const conflictBody = await conflict.json() as any;
+      const ok = replay.status === 200 && replayBody.idempotent === true &&
+        replayBody.version === 3 && conflict.status === 409 &&
+        conflictBody.error === "issuer_identity_event_id_conflict";
+      return Response.json({ ok, version: 3, replayStatus: replay.status,
+        replayIdempotent: replayBody.idempotent, conflictingReplayStatus: conflict.status },
+        { status: ok ? 200 : 500 });
     }
     if (mode === "verify") {
       const resolved = await stub.fetch(base + "/v1/issuers/resolve?tenant_id=tenant-alpha&issuer_id=issuer-primary");
