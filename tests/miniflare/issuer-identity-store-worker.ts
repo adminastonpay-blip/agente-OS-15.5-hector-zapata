@@ -81,10 +81,15 @@ export default {
       const crossTenant = await stub.fetch(base + "/v1/issuers/resolve?tenant_id=tenant-beta&issuer_id=issuer-primary");
       const history = await stub.fetch(base + "/v1/issuer-events/history?tenant_id=tenant-alpha&issuer_id=issuer-primary");
       const events = await history.json() as any;
+      const head = await stub.fetch(base + "/v1/issuer-events/head");
+      const headBody = await head.json() as any;
       const ok = resolved.status === 200 && identity.identity?.status === "suspended" &&
-        identity.version === 3 && crossTenant.status === 404 && events.events?.length === 3;
+        identity.version === 3 && crossTenant.status === 404 && events.events?.length === 3 &&
+        head.status === 200 && headBody.version === 3 &&
+        headBody.event_hash === events.events?.[2]?.event_hash;
       return Response.json({ ok, status: resolved.status, lifecycle: identity.identity?.status,
-        crossTenantStatus: crossTenant.status, historyLength: events.events?.length }, { status: ok ? 200 : 500 });
+        crossTenantStatus: crossTenant.status, historyLength: events.events?.length,
+        headVersion: headBody.version }, { status: ok ? 200 : 500 });
     }
     return Response.json({ ok: false, error: "unknown_mode" }, { status: 400 });
   },
