@@ -82,6 +82,9 @@ jobs:
       - name: Q0.5.1 sovereign issuer identity and delegation contract tests
         run: npm run test:issuer-identity
 
+      - name: Q0.5.2.2 authenticated issuer lifecycle gateway tests
+        run: npm run test:issuer-gateway
+
       - name: Isolated post-quantum cryptography laboratory (local workerd only)
         run: npm run test:quantum-lab
 
