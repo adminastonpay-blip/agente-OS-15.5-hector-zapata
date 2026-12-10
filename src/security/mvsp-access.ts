@@ -88,7 +88,7 @@ export function authorizeApiRequest(
   }
 
   // Issuer lifecycle operations use narrowly scoped, independently authenticated roles.
-  if (method === "POST" && path === "/v1/issuer-identities/approve") {
+  if (method === "GET" && path === "/v1/issuer-identities/history") {\n    if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };\n    return identity.method === "access" && (identity.roles.includes("issuer_admin") || identity.roles.includes("approver") || identity.roles.includes("issuer_auditor"))\n      ? { allowed: true }\n      : { allowed: false, status: 403, error: "privileged_role_required" };\n  }\n  if (method === "POST" && path === "/v1/issuer-identities/approve") {
     if (identity.method === "public") return { allowed: false, status: 401, error: "authentication_required" };
     return identity.method === "access" && identity.roles.includes("approver")
       ? { allowed: true }
