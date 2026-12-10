@@ -164,13 +164,16 @@ export class SovereignIssuerIdentityStore {
 
   private async append(event: LifecycleEvent): Promise<Response> {
     try {
+      // Validate the complete append-only chain before accepting even an idempotent replay.
+      // Otherwise a replay could return a stored hash while bypassing detection of ledger tampering.
+      const history = await this.history();
       const existingRows = this.sql.exec(
         "SELECT event_json,event_hash,version FROM aston_issuer_identity_events WHERE event_id = ?",
         event.event_id,
       ).toArray() as unknown as Array<{ event_json: string; event_hash: string; version: number }>;
       if (existingRows.length > 0) {
         const existing = JSON.parse(existingRows[0].event_json) as LifecycleEvent;
-        const { event_hash: existingHash, ...existingCommand } = existing;
+        const { event_hash: _existingHash, ...existingCommand } = existing;
         if (canonical(existingCommand) !== canonical(event)) {
           return Response.json({ ok: false, error: "issuer_identity_event_id_conflict" }, { status: 409 });
         }
@@ -179,7 +182,6 @@ export class SovereignIssuerIdentityStore {
           event_hash: existingRows[0].event_hash,
         }, { status: 200 });
       }
-      const history = await this.history();
       const latest = history[history.length - 1];
       if (event.version !== history.length + 1 || event.previous_event_hash !== (latest?.event_hash ?? null))
         return Response.json({ ok: false, error: "issuer_identity_sequence_conflict" }, { status: 409 });
