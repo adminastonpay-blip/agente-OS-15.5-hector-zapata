@@ -123,9 +123,11 @@ test("issuer identity history is limited to explicitly scoped Access readers", (
   assert.deepEqual(decision("anonymous", "GET", "/v1/issuer-identities/history"), {
     allowed: false, status: 401, error: "authentication_required",
   });
-  assert.deepEqual(decision("apikey", "GET", "/v1/issuer-identities/history"), {
-    allowed: false, status: 403, error: "privileged_role_required",
-  });
+  for (const role of ["apikey", "viewer", "executor", "sensor"]) {
+    assert.deepEqual(decision(role, "GET", "/v1/issuer-identities/history"), {
+      allowed: false, status: 403, error: "privileged_role_required",
+    }, role);
+  }
   assert.deepEqual(decision("issuer_admin", "GET", "/v1/issuer-identities/history"), { allowed: true });
   assert.deepEqual(decision("approver", "GET", "/v1/issuer-identities/history"), { allowed: true });
   assert.deepEqual(decision("issuer_auditor", "GET", "/v1/issuer-identities/history"), { allowed: true });
