@@ -47,12 +47,20 @@ class_name = "SafetyInterlock"
 name = "AUPC_RECEIPTS"
 class_name = "AupcReceiptStore"
 
+[[durable_objects.bindings]]
+name = "SOVEREIGN_ISSUER_IDENTITIES"
+class_name = "SovereignIssuerIdentityStore"
+
 # The new Worker name gives this staging deployment isolated DO namespaces.
 [exports.SafetyInterlock]
 type = "durable-object"
 storage = "sqlite"
 
 [exports.AupcReceiptStore]
+type = "durable-object"
+storage = "sqlite"
+
+[exports.SovereignIssuerIdentityStore]
 type = "durable-object"
 storage = "sqlite"
 
