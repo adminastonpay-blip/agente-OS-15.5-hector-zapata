@@ -112,7 +112,8 @@ export async function handleIssuerLifecycle(
       return json({ ok: false, error: "invalid_approval_command" }, 400);
     if (actorId === identity.actor) return json({ ok: false, error: "requester_cannot_approve_own_issuer_change" }, 403);
     const headResponse = await stub.fetch("https://issuer.internal/v1/issuer-events/head");
-    const head = await headResponse.json<{ version?: number; event_hash?: string | null }>().catch(() => ({}));
+    const head = await headResponse.json<{ version?: number; event_hash?: string | null }>()
+      .catch((): { version?: number; event_hash?: string | null } => ({}));
     if (!headResponse.ok || !Number.isSafeInteger(head.version))
       return json({ ok: false, error: "issuer_identity_head_unavailable" }, 503);
     const event = commandEvent({ ...command, version: Number(head.version) + 1,
