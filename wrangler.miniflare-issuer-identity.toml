@@ -1,0 +1,13 @@
+name = "aston-miniflare-issuer-identity-test"
+main = "tests/miniflare/issuer-identity-store-worker.ts"
+compatibility_date = "2026-11-03"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "ISSUER_IDENTITY_STORE"
+class_name = "SovereignIssuerIdentityStore"
+
+[exports.SovereignIssuerIdentityStore]
+type = "durable-object"
+storage = "sqlite"

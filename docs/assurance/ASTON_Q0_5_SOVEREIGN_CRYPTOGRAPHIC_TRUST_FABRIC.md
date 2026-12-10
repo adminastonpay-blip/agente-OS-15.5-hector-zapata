@@ -143,3 +143,19 @@ The first slice defines:
 **Not yet implemented:** durable identity enrollment/storage, globally enforced issuer uniqueness, authenticated lifecycle mutations, append-only identity/delegation evidence, delegated signer runtime enforcement, independent trust bundle distribution, and AWS KMS/HSM integration. These remain separate implementation slices and must not be inferred from this contract-only milestone.
 
 CI command: `npm run test:issuer-identity`. The Cloudflare CI workflow runs this targeted suite alongside Q0.4.4 tests.
+
+
+## 15. Q0.5.2 — durable issuer identity ledger (implementation slice)
+
+**Status:** Implemented on branch `feat/q05-2-durable-issuer-identity-store`; awaiting automated CI execution and review. This is an isolated Durable Object implementation and local Miniflare test configuration, not a production binding or public API.
+
+The slice adds:
+- SQLite-backed append-only issuer lifecycle events for enrollment, activation, suspension, and revocation.
+- Global monotonic event sequence and SHA-256 hash chaining with full-chain verification on reads and writes.
+- Tenant + issuer scoped resolution and history; duplicate enrollment is rejected by a partial unique index.
+- Strict event field validation, actor/approver separation, approval command-digest validation, and private-key/secret material rejection.
+- Miniflare test worker designed to verify lifecycle transitions, restart persistence, and cross-tenant non-disclosure.
+
+**Security boundary:** the Durable Object is deliberately not bound to a public Worker route in this slice. Its future caller must authenticate the actor, independently authorize the approver, derive tenant context from trusted identity, and enforce authorization before invoking mutations. Actor/approver fields and a digest are audit assertions, not proof of authentication. No production configuration, KMS resource, IAM role, credential, or deployment is changed.
+
+**Remaining before runtime enablement:** authenticated enrollment/mutation facade, policy enforcement for activation and revocation, delegation persistence and revocation, idempotency/replay handling, integration with AUPC/PCE and ML-DSA registry, independent verifier, threat-model review, and verified production provider custody.
