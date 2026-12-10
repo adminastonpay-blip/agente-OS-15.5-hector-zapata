@@ -37,8 +37,8 @@ jobs:
         with:
           results_file: results.sarif
           results_format: sarif
-          # Public repository: publish the signed Scorecard result for the public badge.
-          publish_results: true
+          # Private repository: keep Scorecard results inside GitHub; do not publish to the public Scorecard API.
+          publish_results: false
 
       - name: "Upload artifact"
         uses: actions/upload-artifact@v4
