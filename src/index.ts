@@ -15,6 +15,8 @@ import { MissionTokenVerifier, hashRecoveryMission } from "./core/mission-token"
 import { isAllowedRecoveryOrigin } from "./security/recovery-guard";
 import { ReplayGuard } from "./core/replay-guard";
 import { AupcReceiptStore } from "./do/aupc-receipt-store";
+import { SovereignIssuerIdentityStore } from "./do/sovereign-issuer-identity-store";
+import { handleIssuerLifecycle } from "./routes/issuer-lifecycle";
 import {
   VOICE_PROFILES,
   TTS_MODELS,
@@ -58,6 +60,7 @@ export {
   SafetyInterlock,
   ReplayGuard,
   AupcReceiptStore,
+  SovereignIssuerIdentityStore,
   RecoveryWorkflow,
 };
 
@@ -400,6 +403,9 @@ async function handleRequest(req: Request, env: Env, traceContext: TraceContext)
         return json({ ok: false, error: "recovery_workflow_start_failed" }, 503);
       }
     }
+
+    const issuerLifecycle = await handleIssuerLifecycle(path, req, env, identity, json);
+    if (issuerLifecycle) return issuerLifecycle;
 
     const proofIssue = await handleProofIssue(path, req, env, identity, json);
     if (proofIssue) return proofIssue;
