@@ -209,7 +209,7 @@ export class SovereignIssuerIdentityStore {
           last.event_type === "ISSUER_SUSPENDED" ? "suspended" :
           last.event_type === "ISSUER_REVOKED" ? "revoked" : "pending";
         const identity = { ...enrolled.identity, status };
-        if (status === "active" && !identity.activated_at) identity.activated_at = last.recorded_at;
+        if (!identity.activated_at) {\n          const activation = history.find(e => e.event_type === "ISSUER_ACTIVATED");\n          if (activation) identity.activated_at = activation.recorded_at;\n        }
         return Response.json({ ok: true, identity, version: last.version, event_hash: last.event_hash });
       } catch {
         return Response.json({ ok: false, error: "issuer_identity_history_unavailable" }, { status: 503 });
