@@ -238,3 +238,59 @@ Before any production schema change, require all of the following:
 | Version | Date | Change |
 |---|---|---|
 | 1.0.1 | 2026-12-11 | Added source-to-table dependency mapping, missing `decision_certificates` schema declaration, absent production `d1_migrations` ledger observation, and migration compatibility risk. |
+
+
+## 12. Verification addendum — PROD-004 live infrastructure dependency matrix (2026-12-11)
+
+**Live verification:** Cloudflare Worker architecture/binding inventory refreshed at 2026-12-11 12:01:58 UTC. Deployed Worker: `agente-os-15-5-hector-zapata`. Deployment version `db1fa564-9d1f-4f04-b70a-f2de25cb04ae` at 100% traffic. This is a read-only inventory; no settings or resources changed.
+
+### Binding matrix: code contract vs deployed production
+
+The matrix combines `src/types.ts`, `wrangler.toml`, and the complete deployed resource-binding inventory. “Absent” means the binding was not present in the live inventory at the verification timestamp; it does not prove that the underlying resource does not exist elsewhere in the account.
+
+| Binding / resource | Code purpose / dependency | Declared in production config | Live production | Classification / disposition |
+|---|---|---|---|---|
+| `AI` | AI inference; chat routes return 503 if missing | Yes | Present | Required for AI/chat features; verify model calls separately. |
+| `DB` | D1 persistence used by RAG, audit, lineage, decisions, governed plans, ETL and certificates | Yes | Present, but schema is insufficient (PROD-003) | Critical blocker; binding presence is not schema readiness. |
+| `ETL_QUEUE` | Queue producer for ETL | Yes | Present | Required for async ETL path; end-to-end consumer/retry/DLQ behavior still unverified. |
+| `SESSION` | Session memory | Yes | Present | Feature resource; validate persistence/isolation separately. |
+| `GRAPH` | Graph/ontology operations | Yes | Present | Required by graph/ontology routes; integration not yet proven. |
+| `SUPERVISOR`, `AGENT`, `SIMULATION`, `MISSION` | Supervisor, agent, simulation and mission Durable Object functions | Yes | Present | Feature-critical; need path-level integration evidence. |
+| `SAFETY` | SafetyInterlock | Yes | Present | Critical control path; presence alone does not prove enforcement. |
+| `REPLAY_GUARD` | Tenant-partitioned replay protection | Yes | Present | Security-critical; validate live replay rejection. |
+| `AUPC_RECEIPTS` | Durable AUPC receipt store; code comment says absence fails issuance closed | Yes | **Absent** | P0/P1 trust-path blocker; issuance must remain fail-closed. |
+| `SOVEREIGN_ISSUER_IDENTITIES` | Sovereign issuer identity lifecycle ledger | Yes | **Absent** | Trust-fabric blocker; do not claim live durable issuer lifecycle. |
+| `RECOVERY_WORKFLOW` | Authenticated recovery workflow entrypoint | Yes | Present | Required only for recovery route; signed token and origin restrictions still need integration tests. |
+| `OBSERVABILITY` | Analytics Engine sink | Yes | Present | Resource present; data ingestion, dashboards and alerting not proven. |
+| `VECTORIZE` | Vector search for RAG | Commented out in production config | **Absent** | RAG vector retrieval unavailable in production until provisioned and explicitly approved. |
+| `JOURNAL` | R2 journal persistence | Not declared in production config | **Absent** | Required only if journal persistence is in intended production scope; classify and implement fail-closed behavior before relying on it. |
+| `AUDIT_ARCHIVE` | Object-locked R2 audit checkpoint / OTS archive | Not declared in production config | **Absent** | Required for the external audit archive path; archive/anchoring cannot be considered production-ready. |
+| `OTS_VERIFIER` | Service binding for OpenTimestamps proof verification | Not declared in production config | **Absent** | Required for independent OTS proof verification path; not live. |
+| `AUPC_PROOF_SOURCE` | Authoritative operation/evidence resolver for AUPC | Not declared in production config | **Absent** | Required for that independent verification flow; not live. |
+| `AUPC_TRUST_REGISTRY` | Independent public-key registry resolver | Not declared in production config | **Absent** | Required for independent AUPC key resolution; not live. |
+| `AUPC_TIMESTAMP_VERIFIER` | Independent cryptographic timestamp/transparency verifier | Not declared in production config | **Absent** | Required for independent AUPC timestamp validation; not live. |
+| `DECISION_CERTIFICATE_SIGNER` | Private KMS/HSM-backed DC-1 signing service | Not declared in production config | **Absent** | Critical signer dependency; no live external KMS/HSM signer demonstrated. |
+| `DECISION_CERTIFICATE_ARCHIVE` | Dedicated R2 archive required before DC-1 issuance release | Not declared in production config | **Absent** | Issuance release blocker; must not bypass archive requirement. |
+| `MISSIONS` | Optional queue binding for mission processing | Not declared in production config | No binding by this name | Intended use and producer/consumer contract need clarification. |
+| `HYPERDRIVE` | Optional database connectivity resource | Not declared in production config | Absent | No dependency established in reviewed production path; likely optional/not in scope unless code usage proves otherwise. |
+
+### Additional live topology drift
+
+The live Worker diagram also reports incoming queue triggers for `aston-global-queue-preview`, `aston-cola`, `aston-missions-queue`, and `aston-intent-queue`, alongside the production `aston-global-queue`. Only `ETL_QUEUE` is explicitly declared as an outgoing producer in the reviewed production `wrangler.toml`; the other incoming relationships are not explained by that file. In particular, a production Worker receiving the preview queue is an environment-boundary concern and must be traced to the exact consumer/trigger configuration before any queue message is sent. No queue was triggered or modified during this audit.
+
+The live diagram reports logs enabled and traces disabled. The `OBSERVABILITY` binding being present does not establish that Analytics Engine writes, trace collection, alert delivery, or operational dashboards work.
+
+### PROD-004 disposition
+
+**BLOCKED / PARTIAL.** Core runtime bindings are present, but key trust, archive, RAG and independent verification resources are absent. There is also unexplained queue topology drift, including a preview queue connected to the production Worker. No resource provisioning, binding change, queue message, deployment, or secret update was performed.
+
+### Required next actions (read-only before any change)
+
+1. Trace the incoming queue consumers and producer configuration for all four incoming queues, especially `aston-global-queue-preview`; identify the exact deployed configuration that attaches them to production.
+2. Trace source call sites and fail-closed behavior for every absent binding; distinguish endpoints that must return unavailable from endpoints that must reject issuance/execution.
+3. Confirm intended production feature scope and whether absent resources are intentionally deferred or represent incomplete production wiring.
+4. Build a reviewed resource provisioning/binding plan with isolated staging validation and acceptance tests. Any live changes require separate explicit approval.
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.2 | 2026-12-11 | Added live production resource-binding matrix, absent trust/archive/RAG resources, queue topology drift, and observability limitations. |
