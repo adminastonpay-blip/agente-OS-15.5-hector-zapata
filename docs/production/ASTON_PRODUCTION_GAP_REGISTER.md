@@ -559,9 +559,11 @@ A compatibility-first code remediation was opened separately as draft PR [#273](
 ### Validation status at review
 
 - PR #273 is open and draft; not merged.
-- GitHub Actions workflow-run query for head commit `6141fd7c7a15d617a92a8b53b6f8aaac607b6789` returned no workflow runs.
-- The combined commit status contains `security/snyk (adminastonpay-blip)` in state `error`. No successful test or CI result is established.
-- The source and test files were fetched back from the PR branch and the intended changes were confirmed present. This is repository-content verification, not execution of the tests.
+- The initial workflow-run query returned no runs; a subsequent query returned eight completed workflow runs, all with conclusion `failure`: ASTON OS Audit Staging Validation (879), ASTON Observability Anomaly Tests (295), ASTON Supply Chain Assurance (524), RAG Tenant Isolation TDD (484), Secret Leak Scan (1890), ASTON Engineering API CI (498), Dependency Vulnerability Audit (1860), and Cloudflare CI (1126).
+- Cloudflare CI's six jobs all concluded `failure`; Supply Chain Assurance's signing and independent verification jobs were skipped after its dependency/SBOM/bundle job failed. The other listed workflow jobs also concluded `failure`.
+- The combined commit status contains `security/snyk (adminastonpay-blip)` in state `error`.
+- The GitHub job-log download endpoint returned `404 BlobNotFound` for the inspected Cloudflare CI log. Therefore the precise failure causes are **UNKNOWN**; do not attribute them to billing, code, or the new patch without log evidence.
+- No successful test or CI result is established. The source and test files were fetched back from the PR branch and the intended changes were confirmed present. This is repository-content verification, not execution of the tests.
 
 **Gate:** PROD-008 remains OPEN pending a successful executable test run, review of the diff, confirmation that existing callers retain intended failure semantics, and explicit approval before merge. No production rollout is authorized.
 
