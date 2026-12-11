@@ -1,0 +1,139 @@
+# ASTON OS 15.5 — Production Closure Gap Register
+
+**Document ID:** ASTON-PROD-GAPS-001  
+**Version:** 1.0.0  
+**Baseline date:** 2026-12-11  
+**Status:** OPEN — audit-derived working register; all findings require revalidation before closure  
+**Owner:** ASTON Engineering / project owner  
+**Repository:** Private; default branch `main`  
+**Scope:** Production-readiness closure for the existing ASTON OS 15.5 system  
+**Change boundary:** Documentation only. This register does not authorize runtime, infrastructure, credential, database, deployment, merge, or destructive changes.
+
+## 1. Executive decision
+
+**Production closure: NO-GO (as of the baseline date).**
+
+The audit identified unresolved or unverified discrepancies between repository configuration, live Cloudflare resources, deployed runtime state, CI governance, and cryptographic issuance/verification contracts. A successful health response or successful CI workflow is useful evidence, but neither independently establishes production readiness.
+
+This register is a work-control document, not a claim that every finding has been independently reproduced after the audit. Before acting on any item, refresh the relevant live evidence and record the timestamp, resource, command/API view, and result.
+
+## 2. Non-negotiable controls
+
+1. Preserve the existing private repository and current ASTON OS 15.5 implementation. No migration or replacement project.
+2. Do not remove, reset, rewrite, or regress functioning code or previously accepted milestones.
+3. No production deploy, live binding change, D1 migration/write, secret rotation/revocation, key rotation, resource deletion, PR merge, or irreversible operation without explicit approval for that specific action.
+4. Work sequentially: evidence → isolated change → automated tests → independent verification → approval → controlled release.
+5. Treat missing, stale, contradictory, or unavailable evidence as **UNKNOWN / NOT VERIFIED**, never as healthy.
+6. Preserve fail-closed behavior. Prefer **INDETERMINATE** over an unsupported **VALID** result.
+7. Do not begin pilots, commercial rollout, investor launch materials, or ASTON Q-Lock until production closure is accepted.
+8. Do not put secret values, private keys, tokens, or sensitive account data in this document, issues, logs, or PR descriptions.
+
+## 3. Priority definitions
+
+- **P0 — Production blocker:** credible risk to credential security, environment isolation, data integrity, or core production execution. Must be resolved or formally shown not applicable before go-live.
+- **P1 — Required assurance:** security, cryptographic trust, recoverability, observability, or governance evidence required for a defensible production acceptance.
+- **P2 — Operational completion:** documentation, compliance, and operational maturity items that must be completed or explicitly risk-accepted before the applicable launch scope.
+
+## 4. Master register
+
+| ID | Priority | Area | Baseline finding / evidence (2026-12-11) | Required outcome / acceptance criteria | Status |
+|---|---|---|---|---|---|
+| PROD-001 | P0 | Runtime credentials | Live Worker settings showed `API_KEY` as `plain_text`; `SENSOR_API_KEY` was absent. This conflicts with earlier dashboard confirmations. The live settings response exposed a credential value to the audit process; value is intentionally not recorded here. | Verify credential bindings by **type and presence only** in the intended Worker/environment; install independent secret values through the Cloudflare secret interface; prove Bearer admin auth and sensor header auth with positive and negative tests; confirm separation from `PAYMENT_API_KEY` and `AUDIT_SECRET`; only then plan any old-key revocation with explicit approval. Never paste values into chat or docs. | OPEN — critical contradiction; rotation not confirmed |
+| PROD-002 | P0 | Staging / production isolation | Deployed staging Worker `aston-engineering-api-staging` was observed bound to the same D1 database ID as production. The tracked `wrangler.staging.toml` declares a different staging Worker name and a dedicated staging D1 ID. | Reconcile deployed staging identity with source configuration. Prove staging DB, queues, Vectorize, DO namespaces, secrets, and routes are isolated from production. Run a non-destructive isolation test before any staging write/integration test. No staging writes against the shared production DB. | OPEN — critical |
+| PROD-003 | P0 | D1 schema / environment drift | Audit observed only two tables in production D1 Studio versus 21 in the dedicated staging D1 Studio; production binding name in `wrangler.toml` also differs from Cloudflare resource display name. Basic `SELECT 1` health is not schema readiness. | Produce a schema inventory for each environment; map migrations to expected tables/indexes; identify authoritative migration history; reconcile drift without destructive reset; validate migration plan on isolated staging; obtain explicit approval before production D1 writes/migrations. | OPEN — schema parity unproven |
+| PROD-004 | P0 | Production resource bindings | Live production Worker diagram did not show several source/config-required resources, including Vectorize and selected journal/archive/AUPC/issuer-identity resources. Previous health evidence reported Vectorize and journal unavailable. | Create a binding-to-code dependency matrix. For every required resource, verify account resource, binding name, permissions, namespace/index/bucket identity, and live read/write test appropriate to the resource. Mark optional resources explicitly and prove graceful fail-closed behavior where absent. No live binding changes without approval. | OPEN — partial runtime capability |
+| PROD-005 | P0 | Deployed artifact traceability | Active production Worker deployment observed as created 2026-12-04; repository `main` had later commits as of the audit. Exact deployed source commit/artifact mapping was not established. | Establish immutable mapping: repository commit → build workflow/run → artifact digest/provenance → deployment version ID → traffic allocation. Confirm deployed source is the approved release commit and record rollback target. Do not deploy as part of this evidence-gathering step. | OPEN — source-to-runtime chain missing |
+| PROD-006 | P0 | CI preview configuration | PR #270 checks all failed; Workers Builds check reported preview creation failure because configured Worker script name did not exist in the account. The check referenced `agente-os-15-5`, while the observed production Worker name differs. This mismatch is confirmed; it is not proven to explain every failing check. | Reconcile CI preview script naming and environment mapping with actual intended Worker resources; run a non-production PR validation; retrieve and classify every failed check log; require green mandatory checks before merge. Do not modify production Worker names to satisfy CI. | OPEN — CI preview blocker |
+| PROD-007 | P0 | Branch governance | `main` API inspection reported branch protection as disabled; branch protection endpoint did not provide a verifiable policy. | Configure and independently verify required status checks, review rules, stale approval dismissal, restricted force-push/deletion, and admin bypass policy appropriate to the private repo. Preserve emergency access under documented controls. | OPEN — enforcement unverified |
+| PROD-008 | P1 | Durable signer / Decision Certificates | Audit identified a contract mismatch between ML-DSA signing paths and Ed25519 verifier acceptance, plus incomplete durable issuer/key identity linkage. A persistence error path may allow a certificate result without confirmed durable persistence. | Define one explicit versioned signing/verification contract; stable `issuer_id` and `key_id`; persist-before-issue; fail closed on persistence/KMS errors; independent verifier tests for valid, altered, unknown, revoked, expired, and unsupported algorithms; no silent downgrade. | OPEN — trust contract incomplete |
+| PROD-009 | P1 | KMS / Q0.5 trust fabric | AWS KMS use was authorized previously, but live production KMS custody/integration was not demonstrated. Q0.5 identity lifecycle code exists in main, but live issuer-identity binding was not observed. | Verify KMS key ownership, policies, signing operation, audit trail, rotation/revocation, recovery and least privilege without exposing key material. Prove issuer identity persistence and trust-bundle distribution end to end. Unit tests alone are insufficient. | OPEN — live integration unverified |
+| PROD-010 | P1 | AUPC production path | Prior AUPC adversarial and OTS/Bitcoin regtest milestones are documented, but current live production receipt/proof/identity resource bindings were not all observed. | Prove production issuance, durable receipt storage, proof retrieval, independent verification, key lifecycle and fail-closed behavior using approved production-safe test vectors. Verify all required bindings before declaring AUPC operational. | OPEN — historical tests do not prove live path |
+| PROD-011 | P1 | Vector/RAG and ETL | Production Vectorize binding was absent in live binding inventory; code paths for ETL/RAG depend on DB and Vectorize. | Verify index existence, dimensions/model compatibility, binding, ingestion producer/consumer, retries, idempotency, dead-letter handling, retrieval quality and tenant isolation in isolated staging; then obtain approval for production enablement. | OPEN — end-to-end not proven |
+| PROD-012 | P1 | Queue / workflow durability | Queue consumers and workflow declarations exist, but end-to-end producer/consumer, retry, DLQ, recovery, and replay evidence was incomplete. JOURNAL binding was not observed in live production. | Test each production-relevant queue and workflow in isolated staging: enqueue, consume, retry, poison message/DLQ, idempotency, lease expiry, worker recovery, cancellation, audit trail and replay. Verify journal persistence where required. | OPEN — integration evidence incomplete |
+| PROD-013 | P1 | Backup / archive / disaster recovery | R2 account/resource inventory could not be verified through the available API path (Cloudflare returned feature/account error); no verified backup/restore drill, retention, RPO or RTO evidence was available. | Confirm archive resource availability and permissions; define backup scope, encryption, retention, immutability and restore ownership; execute a documented restore drill in a safe environment; measure and approve RPO/RTO. | OPEN — recovery unproven |
+| PROD-014 | P1 | Observability | Logs were enabled, but tracing and observability settings were disabled in the observed production configuration; Analytics Engine binding existed but successful writes/queries were not proven. | Demonstrate correlated structured logs, traces, metrics, alert delivery, retention, access controls and dashboard freshness. Verify Analytics Engine write/query with evidence; ensure sensitive values are redacted. | OPEN — partial |
+| PROD-015 | P1 | Security test coverage | A previous security test failure involved issuer identity history authorization: expected 403 but operation was allowed. PR #268 was reported merged as a fix; current main test and runtime behavior must be revalidated. | Run complete current security suite on main; specifically prove role matrix, tenant isolation, issuer-history access, sensor/admin/payment key separation, route boundaries and fail-closed AUPC paths. Preserve test output and commit SHA. | OPEN — revalidation required |
+| PROD-016 | P1 | Supply-chain assurance | Supply Chain Assurance workflow succeeded with dependency audit, SBOM, signed provenance and independent verification. Project docs still indicate SLSA Build Level 3 is not achieved; scheduled OTS external anchor run failed and cause was not established. | Preserve successful evidence; establish actual achieved SLSA level from verifier output; resolve scheduled anchor failure from logs; do not claim SLSA L3 unless independently verified. Verify provenance subject matches deployed artifact. | OPEN — partial evidence |
+| PROD-017 | P1 | Security assurance / independent test | No completed independent penetration test evidence was established in this audit. | Scope and complete an independent security assessment of external attack surface, authn/authz, tenant boundaries, secrets, data flows and operational controls; triage findings; retest fixes; retain signed report and remediation evidence. | OPEN — external assessment pending |
+| PROD-018 | P2 | Incident response | Runbook exists, but named responders/contact paths and a completed tabletop exercise were not verified. | Define on-call roles, escalation paths, severity matrix, evidence preservation, communications, recovery authority and conduct a tabletop exercise with tracked actions. | OPEN |
+| PROD-019 | P2 | Privacy / data governance | Data inventory, retention, privacy/DPA and legal/compliance artifacts were incomplete or not verified as final. | Complete data-flow and data-classification inventory, retention/deletion schedule, processor/subprocessor register, DPA/privacy notices and jurisdictional review for the actual launch scope. | OPEN |
+| PROD-020 | P2 | Security disclosure / ownership | Safe-harbor/security contact details and some ownership metadata were incomplete or unverified. | Publish an appropriate security reporting channel and safe-harbor policy; assign owners to critical systems and controls; verify contact reachability. | OPEN |
+| PROD-021 | P2 | Documentation consistency | Some assurance documentation was stale or contradicted repository evidence (e.g. LICENSE and package-lock presence). | Reconcile assurance documents against repository and live evidence; include version, date, owner, status, evidence link, limitations and acceptance criteria. No unsupported compliance or certification claims. | OPEN |
+
+## 5. Recommended execution sequence
+
+Work one gate at a time. The sequence below is a dependency order, not authorization to make live changes.
+
+### Gate A — Identity and environment safety
+1. PROD-001 credential state reconciliation (read-only verification first).
+2. PROD-002 staging/production isolation.
+3. PROD-003 D1 schema and migration inventory.
+4. PROD-004 resource/binding dependency matrix.
+
+**Exit criteria:** no unresolved credential-type contradiction; staging demonstrably isolated; database schema/migration state understood; all required resources classified as present, absent, or intentionally optional.
+
+### Gate B — Release and CI integrity
+5. PROD-005 deployed artifact traceability.
+6. PROD-006 CI preview configuration.
+7. PROD-007 branch governance.
+
+**Exit criteria:** exact deployed source mapping; PR validation succeeds in the intended isolated environment; required branch checks are enforced.
+
+### Gate C — Trust and execution correctness
+8. PROD-008 durable signer and certificate contract.
+9. PROD-009 KMS and Q0.5 integration.
+10. PROD-010 AUPC live path.
+11. PROD-011 ETL/RAG.
+12. PROD-012 queues and workflows.
+13. PROD-015 complete security regression suite.
+
+**Exit criteria:** issuance and execution are durable, independently verifiable, tenant-safe, and fail closed; required asynchronous paths pass integration tests.
+
+### Gate D — Recoverability and assurance
+14. PROD-013 backup/restore and RPO/RTO.
+15. PROD-014 observability.
+16. PROD-016 supply-chain assurance.
+17. PROD-017 independent security assessment.
+
+**Exit criteria:** operations can detect, investigate, restore and independently verify the deployed system; unresolved risks are explicitly accepted or closed.
+
+### Gate E — Operational/legal acceptance
+18. PROD-018 incident response.
+19. PROD-019 privacy/data governance.
+20. PROD-020 disclosure and ownership.
+21. PROD-021 documentation consistency.
+
+**Exit criteria:** named operational ownership, tested response process, complete launch-scope legal/privacy documentation, and evidence-backed claims.
+
+## 6. Evidence record template
+
+For each register item, append an evidence entry; do not replace historical evidence.
+
+- **Finding ID:**
+- **Verification date/time (UTC):**
+- **Environment/resource:**
+- **Repository commit / deployment version:**
+- **Evidence source:** (workflow run, test output, Cloudflare resource view, signed report, etc.)
+- **Observed result:**
+- **Limitations / unresolved questions:**
+- **Change performed:** (none unless explicitly approved)
+- **Test and independent verification:**
+- **Reviewer / approver:**
+- **Acceptance decision:** OPEN / BLOCKED / VERIFIED / RISK-ACCEPTED
+- **Evidence links:**
+
+## 7. Production acceptance rule
+
+ASTON OS 15.5 remains **NO-GO** until all P0 items are VERIFIED, all P1 items are VERIFIED or explicitly risk-accepted by the project owner with documented compensating controls, and P2 items required for the intended launch scope are complete. A risk acceptance cannot override a known credential exposure, unsafe environment sharing, failed authorization boundary, or missing data-integrity control.
+
+Final release requires a separate production-readiness review tied to an immutable commit and artifact digest, explicit approval, deployment evidence, post-deployment verification, and a tested rollback path.
+
+## 8. Audit limitations
+
+This register reflects a read-only engineering audit snapshot dated 2026-12-11. It is not a line-by-line certification, formal penetration test, legal opinion, or proof that every issue remains unchanged at the time of execution. Some Cloudflare API surfaces were unavailable or inconsistent; those findings remain unverified rather than being inferred. Re-check current state before taking action.
+
+## 9. Change history
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.0 | 2026-12-11 | Initial master register created from the read-only production-readiness audit. |
