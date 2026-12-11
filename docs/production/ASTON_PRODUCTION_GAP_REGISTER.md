@@ -294,3 +294,46 @@ The live diagram reports logs enabled and traces disabled. The `OBSERVABILITY` b
 | Version | Date | Change |
 |---|---|---|
 | 1.0.2 | 2026-12-11 | Added live production resource-binding matrix, absent trust/archive/RAG resources, queue topology drift, and observability limitations. |
+
+
+## 13. Verification addendum — PROD-004/PROD-012 queue consumer topology (2026-12-11)
+
+Read-only Cloudflare Queues API inspection was performed against the account that owns the production Worker. The account inventory returned exactly seven queues (one page; total_count=7). No messages were sent, received, purged, or modified.
+
+### 13.1 Queue inventory and live associations
+
+| Queue | Producers | Consumers | Live consumer / disposition |
+|---|---:|---:|---|
+| `aston-global-queue` | 1 | 1 | Production Worker `agente-os-15-5-hector-zapata`; matches production `ETL_QUEUE` producer declaration. |
+| `aston-global-queue-preview` | 0 | 1 | Production Worker `agente-os-15-5-hector-zapata`; environment-boundary drift. |
+| `aston-cola` | 0 | 1 | Production Worker; no producer association visible in account inventory. |
+| `aston-intent-queue` | 0 | 1 | Production Worker; no producer association visible in account inventory. |
+| `aston-missions-queue` | 0 | 1 | Production Worker; no producer association visible in account inventory. |
+| `cola-aston-11` | 0 | 0 | No producer or consumer association reported. |
+| `recovery-missions` | 0 | 0 | No producer or consumer association reported. |
+
+All five configured consumers were individually retrieved by consumer ID. Each points to `agente-os-15-5-hector-zapata` and reports `batch_size=10`, `max_retries=3`, `max_wait_time_ms=5000`, and `retry_delay=0`. Consumer API responses did not expose a `dead_letter_queue` value; DLQ configuration therefore remains unverified and must not be assumed absent or present.
+
+### 13.2 Source-to-runtime mismatch
+
+- Production `wrangler.toml` declares only the producer binding `ETL_QUEUE -> aston-global-queue`; it does not declare any `[[queues.consumers]]` blocks.
+- `wrangler.staging.toml` declares both a producer and a consumer for `aston-global-queue-preview`, but the live Cloudflare API reports that the consumer is attached to the production Worker, not the staging Worker named `aston-os-21x-audit-staging`.
+- `src/index.ts` exports a single `queue(batch, env)` handler and forwards every delivered batch to `handleETLQueue`.
+- `src/etl.ts` treats every message as an ETL job requiring `env.DB` and `env.VECTORIZE`, a tenant, text, and actor. It acknowledges success and calls `msg.retry()` on any caught error. There is no queue-name dispatch in the inspected handler.
+- Therefore the four queues with zero producer associations but one production consumer are not explained by the tracked production configuration. Their intended contracts and historical origin are unknown. Do not infer that no external producer exists beyond the Cloudflare producer association inventory.
+
+### 13.3 Risk and disposition
+
+**PROD-004 remains BLOCKED / PARTIAL. PROD-012 remains OPEN.** The production Worker is attached to a preview-named queue and three additional queues whose producer/consumer purpose is not represented in production configuration. Since all five consumers route to the same ETL handler, any message delivered to them is processed under ETL validation and persistence semantics. This is an operational and environment-isolation risk, not proof that a harmful message has been processed.
+
+The account inventory confirms a configured retry ceiling of three attempts for each inspected consumer. It does not establish successful retry behavior, poison-message handling, DLQ routing, idempotency, replay safety, or end-to-end processing. Queue retention is reported as 86,400 seconds (24 hours) for all seven queues.
+
+### 13.4 Required next evidence (read-only first)
+
+1. Identify the historical change or deployment action that attached the four unexplained consumers to the production Worker; inspect Workers Builds/deployment history and repository history.
+2. Establish intended producer and payload contracts for `aston-cola`, `aston-intent-queue`, `aston-missions-queue`, and `aston-global-queue-preview`.
+3. Inspect consumer API responses/configuration for explicit DLQ values and inspect all queue metrics without sending messages.
+4. Reconcile the staging Worker identity and preview queue attachment before any integration test.
+5. Design isolated staging-only tests for successful ETL, invalid payload, retry exhaustion, DLQ, idempotency, and tenant isolation. No such test was run in production.
+
+No queue, consumer, producer, Worker binding, deployment, message, or secret was changed.
