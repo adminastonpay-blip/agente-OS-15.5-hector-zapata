@@ -137,3 +137,56 @@ This register reflects a read-only engineering audit snapshot dated 2026-12-11. 
 | Version | Date | Change |
 |---|---|---|
 | 1.0.0 | 2026-12-11 | Initial master register created from the read-only production-readiness audit. |
+
+
+## 10. Verification addendum — Gate A (2026-12-11)
+
+**Verification timestamp:** 2026-12-11 11:44–11:45 UTC  
+**Method:** Cloudflare API read-only inspection and read-only D1 SQL against `sqlite_master`.  
+**No changes:** no secret values were returned in the report; no bindings, secrets, databases, deployments, or Worker settings were changed.
+
+### PROD-001 — credential binding state reconfirmed
+
+Production Worker settings showed:
+- `API_KEY`: binding type `plain_text` (not a secret binding).
+- `SENSOR_API_KEY`: absent from the Worker bindings and absent from the Worker secret-name inventory.
+- `AUDIT_SECRET`: `secret_text`; present in the secret-name inventory.
+
+Only binding names and types were retained. No credential values are recorded. This confirms that credential rotation is **not verified**. Do not revoke or replace credentials until the intended new secret bindings are installed and authentication is validated with positive and negative tests under an explicitly approved change.
+
+### PROD-002 — staging isolation reconfirmed
+
+The deployed staging Worker `aston-engineering-api-staging` is still bound to the production D1 UUID `04ef0fcc-cf13-494c-8752-a300d6e6fe90`. The tracked `wrangler.staging.toml` declares a different Worker name and the dedicated staging D1 UUID `457d72d6-388b-4dad-bdd0-b32d3e905e00`. Staging must not be used for write/integration tests until the deployed/source mismatch and shared DB binding are resolved.
+
+### PROD-003 — D1 schema inventory from direct SQL
+
+A read-only query of `sqlite_master` returned:
+- Production D1 (`db1`, UUID `04ef0fcc-cf13-494c-8752-a300d6e6fe90`): two ASTON application tables, `aston_engineering_audit` and `aston_engineering_tasks`, plus Cloudflare internal `_cf_KV`.
+- Dedicated staging D1 (`aston-rag-staging-db`, UUID `457d72d6-388b-4dad-bdd0-b32d3e905e00`): 21 application tables, plus Cloudflare/internal SQLite tables.
+
+The D1 list API reported `num_tables: 0` for both databases, which contradicts the direct SQL inventory. Treat the list API table count as unreliable for this account snapshot; use direct read-only SQL/schema evidence for the inventory. No rows from application data tables were queried.
+
+### PROD-003 — migration/source-of-truth reconciliation
+
+Read-only repository inspection on `main` found:
+- Root `schema.sql` defines the canonical ASTON application schema (21 application tables).
+- `migrations-staging/0001_staging_baseline.sql` bootstraps that broad staging schema as a separate baseline.
+- The production `migrations/` directory contains six incremental migrations (agent approvals, tenant-scoped links, document/RAG base+tenant+status, and lineage tenant isolation); it does not contain an equivalent initial baseline migration for the full canonical schema.
+- `wrangler.staging.toml` points the dedicated staging Worker at `migrations-staging`; `wrangler.toml` production D1 binding does not explicitly declare a separate migration directory, while the preview D1 points at `migrations`.
+
+This source/config layout is consistent with the observed schema divergence but does not by itself prove which migrations were historically applied. Production D1 currently has only the two engineering-specific application tables observed above, and the canonical schema tables are absent. Applying the existing incremental migrations directly to production could fail or create a partial schema because some migrations alter tables that are not present. **Do not apply `schema.sql`, staging baseline, or any migration to production** until an authoritative migration plan is reconstructed and validated on a truly isolated staging database with data-preservation checks.
+
+### PROD-004 — current production resource inventory
+
+The live production Worker diagram confirms its currently deployed D1 binding and Durable Object/workflow/queue connections. The live binding inventory does not show Vectorize, Journal, R2 archive, AUPC proof/receipt resources, or the sovereign issuer identity namespace. The repository declares some of these in source or staging/preview configuration, but that is not evidence of a live production binding.
+
+### Gate A disposition
+
+- **PROD-001:** BLOCKED — credential binding types/presence fail the required state.
+- **PROD-002:** BLOCKED — staging shares the production database.
+- **PROD-003:** BLOCKED — canonical schema and deployed production D1 diverge; migration history and target database purpose must be resolved before any writes.
+- **PROD-004:** BLOCKED / PARTIAL — live resource dependencies are not all provisioned or verified.
+
+### Next safe action
+
+Continue read-only reconciliation of the expected production D1 purpose, migration history, and the exact deployed staging Worker configuration. Do not write to either database, alter secrets, change bindings, or deploy as part of this gate.
