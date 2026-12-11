@@ -190,3 +190,51 @@ The live production Worker diagram confirms its currently deployed D1 binding an
 ### Next safe action
 
 Continue read-only reconciliation of the expected production D1 purpose, migration history, and the exact deployed staging Worker configuration. Do not write to either database, alter secrets, change bindings, or deploy as part of this gate.
+
+
+## 11. Verification addendum — Gate A D1 dependency mapping (2026-12-11)
+
+**Method:** read-only GitHub source inspection on `main`, read-only Cloudflare D1 Studio query, and static comparison of SQL declarations/references. No code, bindings, secrets, deployments, or databases were changed.
+
+### Canonical schema vs runtime dependencies
+
+Root `schema.sql` declares 21 application tables:
+
+`documents`, `messages`, `object_types`, `objects`, `links`, `lineage_events`, `swarm_tasks`, `simulations`, `audit_log`, `extraction_certificates`, `object_type_versions`, `data_contracts`, `quarantine_objects`, `access_policies`, `access_decisions`, `decisions`, `decision_evidence`, `decision_feedback`, `agent_plans`, `agent_actions`, and `agent_plan_approvals`.
+
+Static source inspection confirms these D1 dependencies:
+
+| Module | Observed D1 tables / operations |
+|---|---|
+| `src/routes/v21.ts` | `documents` (insert/update for RAG), `audit_log` (audit persistence); ontology paths also require D1 and GRAPH. |
+| `src/lineage.ts` | `lineage_events` (insert and tenant-scoped select). |
+| `src/decisions/decisions.ts` | `decisions`, `decision_evidence`, `decision_feedback` (create/read/update). |
+| `src/agents/governed.ts` | `agent_plans`, `agent_actions`, `agent_plan_approvals` (plan/action lifecycle and persisted single-use approvals). |
+| `src/etl.ts` | `documents` (insert/replace and stale-record selection). |
+| `src/provenance/certificate.ts` | `decision_certificates` (insert/replace and read); this table is **not** declared in root `schema.sql` or the six production migration files inspected. |
+| `src/routes/engineering-audit.ts` | Performs audit-chain verification through its imported audit-chain implementation; direct table names were not established from this route file alone. |
+
+The above is a verified subset of code dependencies, not a claim that every D1 call in the repository has been exhaustively enumerated.
+
+### Migration history and compatibility finding
+
+A read-only query against production D1 for `d1_migrations` failed with `no such table: d1_migrations`. Therefore, the standard migration ledger is not available in this database snapshot; historical migration application state remains **UNKNOWN**. The absence of this table does not establish that no migration has ever been applied.
+
+A further static compatibility risk was identified: the canonical `schema.sql` already declares tenant-aware `links`, tenant-aware `lineage_events`, and tenant/index-status columns on `documents`; production incremental migrations separately attempt to add some of those same columns. Applying the full canonical baseline and then those incremental migrations in sequence could encounter duplicate-column failures. The actual safe ordering cannot be inferred from filenames alone.
+
+### PROD-003 conclusion and acceptance conditions
+
+The live production D1 inventory (two application tables) is insufficient for the verified runtime dependencies above. The dedicated staging D1 has a broad 21-table application schema, but deployed staging isolation is separately blocked by PROD-002. The repository does not currently establish whether production D1 is intended to be a complete application database or an engineering-only database with other persistence paths elsewhere.
+
+Before any production schema change, require all of the following:
+1. Architecture owner confirms the intended production persistence boundary for each module and whether a single D1 or multiple isolated D1 databases are intended.
+2. Reconstruct the actual production schema state from direct `sqlite_master` inspection and available deployment/migration artifacts; do not infer history from missing `d1_migrations`.
+3. Produce a deterministic, versioned migration plan that accounts for the canonical baseline, incremental migrations, `decision_certificates`, existing data, indexes, and rollback/restore strategy.
+4. Validate that exact plan on a genuinely isolated staging Worker and D1 (not the currently shared deployed staging Worker), including schema assertions and module-level integration tests.
+5. Obtain explicit approval before any production D1 write or migration.
+
+**Disposition:** PROD-003 remains **BLOCKED**. No migration or D1 write is authorized by this evidence addendum.
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.1 | 2026-12-11 | Added source-to-table dependency mapping, missing `decision_certificates` schema declaration, absent production `d1_migrations` ledger observation, and migration compatibility risk. |
