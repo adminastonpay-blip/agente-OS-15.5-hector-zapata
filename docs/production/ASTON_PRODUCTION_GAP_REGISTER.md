@@ -570,3 +570,21 @@ A compatibility-first code remediation was opened separately as draft PR [#273](
 | Version | Date | Change |
 |---|---|---|
 | 1.0.5 | 2026-12-11 | Recorded isolated PROD-008 persistence remediation PR and its unverified/failed CI status. |
+
+
+### 17.1 Additional CI correlation check — same head SHA, push event (2026-12-11)
+
+A second read-only CI correlation check found a push-triggered **Cloudflare CI** run for the exact same PR head SHA `6141fd7c7a15d617a92a8b53b6f8aaac607b6789`:
+
+- Push run **1116** (`48775726359`) also concluded `failure`; all six jobs concluded `failure`: typecheck/Wrangler dry run and the five Miniflare Durable Object test jobs.
+- The PR-triggered Cloudflare CI run **1126** (`48785510616`) likewise had all six jobs conclude `failure`.
+- The push run job payload exposed `logs_url: null` and `steps: null`; the PR job-log download attempts returned `404 BlobNotFound`. No usable step-level failure message or artifact was available.
+- The commit's combined status still reports `security/snyk (adminastonpay-blip)` as `error`.
+
+**Interpretation:** the Cloudflare CI failure is reproducible across push and pull-request triggers for this exact commit; it is not solely a PR-event check. This does **not** establish whether the cause is the patch, another source/configuration condition in the same commit, or runner/dependency infrastructure. The Snyk status error is a separate reported status and is not proven to explain the eight workflow failures.
+
+No workflow was rerun. No code, secrets, bindings, production resources, or deployments were changed. PROD-008 remains OPEN; do not merge until executable validation and the actual failure cause are established.
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.6 | 2026-12-11 | Added same-SHA push-vs-PR Cloudflare CI correlation; recorded missing job steps/logs and preserved UNKNOWN root cause. |
