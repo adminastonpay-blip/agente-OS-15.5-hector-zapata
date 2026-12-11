@@ -411,3 +411,71 @@ Additional historical records:
 This closes the earlier gap on *when and under which actor class* the five consumer attachments were made: the account audit log records a user-initiated production attachment sequence on 2026-11-19. The event metadata does not prove the operator's intent, and the audit entries do not provide a complete reason or approved change record. The `dlq_name` field was empty at attachment time for all five queues; current DLQ state remains separately unverified.
 
 No user email, IP address, credentials, or secret values are included in this register. Audit-log IDs are retained in the underlying account record and can be retrieved for deeper forensic review if required.
+
+
+## 15. Source-level queue producer and retry-safety audit (2026-12-11)
+
+**Method:** read-only inspection of `src/etl-ingest.ts`, `src/routes/v21.ts`, `src/index.ts`, `src/etl.ts`, `src/types.ts`, `wrangler.toml`, `wrangler.staging.toml`, and targeted repository searches. No code, queue, message, binding, deployment, secret, or database was changed.
+
+### 15.1 Producer call sites and payload contracts
+
+Two active source-level producer call sites were found for the same `ETL_QUEUE` binding:
+
+| Producer | Observed route / module | Payload behavior | Assessment |
+|---|---|---|---|
+| `handleETLIngest` | `src/etl-ingest.ts` | Requires Access identity, admin/executor role, tenant and actor from verified identity; rejects caller-supplied tenant/actor; validates non-empty bounded `text`; normalizes `source` and `kind`; sends `{ tenant, actor, text, source, kind }`. | Stronger local contract; keep as the reference contract. |
+| `handleV21` | `src/routes/v21.ts`, `POST /v1/etl/enqueue` | Parses arbitrary JSON and sends `{ ...body, tenant: identity.tenant, actor: identity.actor, ts: Date.now() }`; this local route block does not validate `text`, `source`, or `kind` before enqueueing. | Contract divergence. Upstream route authorization may apply, but it does not remove the missing payload validation in this handler. |
+
+Repository search found no `MISSIONS.send` or source call site for the queue names `aston-cola`, `aston-intent-queue`, or `aston-missions-queue`. This is a bounded source-search result, not proof that no external producer exists. Cloudflare's account inventory previously showed zero producer associations for those queues.
+
+### 15.2 Consumer dispatch and processing semantics
+
+- `src/index.ts` exports one `queue(batch, env)` handler and forwards every received batch to `handleETLQueue`.
+- There is no queue-name or message-type dispatch in the inspected queue entrypoint. The five live production consumer associations therefore share the ETL processing path.
+- `src/etl.ts` requires `DB`, `VECTORIZE`, a valid tenant, non-empty text, and actor. A message failing any check is caught and sent to `msg.retry()`; success ends with `msg.ack()`.
+- The source handler does not distinguish permanent schema/authorization errors from transient dependency failures. Invalid payloads and missing required bindings therefore enter the same retry path.
+- The production consumer settings observed earlier allow up to three retries. The API response did not expose a DLQ value, and the audit record showed an empty `dlq_name` at attachment time. Current DLQ routing remains **UNKNOWN / NOT VERIFIED**.
+- Targeted repository search did not surface a dedicated queue-consumer integration test file or test that exercises retry exhaustion, DLQ routing, duplicate delivery, or tenant isolation end to end. This is a search observation, not a claim that no indirect tests exist.
+
+### 15.3 Idempotency and partial-write risk
+
+The inspected ETL handler generates fresh random identifiers for the raw lineage object and every chunk/vector ID during message processing. No stable message/job idempotency key or durable processed-message ledger is checked before side effects.
+
+The observed order is:
+1. Emit a received-lineage event using a newly generated raw ID.
+2. Normalize and chunk the text.
+3. Generate embeddings.
+4. Upsert vectors using newly generated IDs.
+5. Write document rows using `INSERT OR REPLACE`.
+6. Emit per-chunk lineage events.
+7. Acknowledge the queue message.
+
+If a failure occurs after one or more side effects but before acknowledgement, a retry can create new vector IDs and new lineage IDs for the same logical job. The D1 `INSERT OR REPLACE` does not make the Vectorize writes idempotent because the Vectorize IDs are regenerated. A failure between Vectorize upsert and D1 persistence can also leave vectors without corresponding document rows. These are source-level retry/consistency risks; no message was sent to reproduce them.
+
+### 15.4 PROD-011 / PROD-012 disposition
+
+**PROD-011 remains OPEN — ETL end-to-end integrity is not proven. PROD-012 remains OPEN — queue ownership, dispatch, retry exhaustion, DLQ and replay safety are not proven.**
+
+The evidence establishes a concrete design gap beyond missing operational tests:
+- two producer routes do not enforce one common payload contract;
+- every live queue consumer reaches the same ETL handler, regardless of queue purpose;
+- permanent invalid messages are retried like transient failures;
+- processing has no demonstrated stable idempotency key or deduplication ledger;
+- partial Vectorize/D1/lineage side effects are possible on retry.
+
+### 15.5 Required safe remediation sequence
+
+1. Define an explicit queue ownership map: queue name, environment, authorized producers, payload version, consumer Worker, handler, retry policy, DLQ and retention.
+2. Keep preview/staging queues out of production; do not repurpose or detach any live consumer without a separate approved change.
+3. Consolidate ETL producers on one versioned schema and one validation function; add tests for both ingress routes and identity-derived tenant/actor.
+4. Add stable job identity and durable idempotency/deduplication before any side effect; define recovery for partial Vectorize/D1 writes and lineage events.
+5. Classify permanent vs transient failures; define and verify DLQ routing, poison-message handling, replay controls and operator recovery.
+6. Build a truly isolated staging environment first. The currently deployed staging Worker is not isolated from production D1, and the preview queue is attached to production; neither is safe for integration tests.
+7. Run deterministic integration tests for success, malformed payload, missing binding, transient failure, retry exhaustion, DLQ, duplicate delivery, partial failure recovery and tenant isolation. Capture logs, state assertions and queue metrics.
+8. Only after independent review, request explicit approval for any live queue/consumer/configuration change.
+
+No live changes were made. This addendum does not authorize queue detachment, reattachment, message publication, DLQ creation, deployment, or any production/staging write.
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.3 | 2026-12-11 | Added source-level producer contract comparison, shared consumer dispatch, retry/idempotency and partial-write risks, and a safe remediation sequence. |
