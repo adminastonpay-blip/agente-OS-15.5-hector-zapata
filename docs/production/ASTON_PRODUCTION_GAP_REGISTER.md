@@ -137,3 +137,42 @@ This register reflects a read-only engineering audit snapshot dated 2026-12-11. 
 | Version | Date | Change |
 |---|---|---|
 | 1.0.0 | 2026-12-11 | Initial master register created from the read-only production-readiness audit. |
+
+
+## 10. Verification addendum — Gate A (2026-12-11)
+
+**Verification timestamp:** 2026-12-11 11:44–11:45 UTC  
+**Method:** Cloudflare API read-only inspection and read-only D1 SQL against `sqlite_master`.  
+**No changes:** no secret values were returned in the report; no bindings, secrets, databases, deployments, or Worker settings were changed.
+
+### PROD-001 — credential binding state reconfirmed
+
+Production Worker settings showed:
+- `API_KEY`: binding type `plain_text` (not a secret binding).
+- `SENSOR_API_KEY`: absent from the Worker bindings and absent from the Worker secret-name inventory.
+- `AUDIT_SECRET`: `secret_text`; present in the secret-name inventory.
+
+Only binding names and types were retained. No credential values are recorded. This confirms that credential rotation is **not verified**. Do not revoke or replace credentials until the intended new secret bindings are installed and authentication is validated with positive and negative tests under an explicitly approved change.
+
+### PROD-002 — staging isolation reconfirmed
+
+The deployed staging Worker `aston-engineering-api-staging` is still bound to the production D1 UUID `04ef0fcc-cf13-494c-8752-a300d6e6fe90`. The tracked `wrangler.staging.toml` declares a different Worker name and the dedicated staging D1 UUID `457d72d6-388b-4dad-bdd0-b32d3e905e00`. Staging must not be used for write/integration tests until the deployed/source mismatch and shared DB binding are resolved.
+
+### PROD-003 — D1 schema inventory from direct SQL
+
+A read-only query of `sqlite_master` returned:
+- Production D1 (`db1`, UUID `04ef0fcc-cf13-494c-8752-a300d6e6fe90`): two ASTON application tables, `aston_engineering_audit` and `aston_engineering_tasks`, plus Cloudflare internal `_cf_KV`.
+- Dedicated staging D1 (`aston-rag-staging-db`, UUID `457d72d6-388b-4dad-bdd0-b32d3e905e00`): 21 application tables, plus Cloudflare/internal SQLite tables.
+
+The D1 list API reported `num_tables: 0` for both databases, which contradicts the direct SQL inventory. Treat the list API table count as unreliable for this account snapshot; use direct read-only SQL/schema evidence for the inventory. No rows from application data tables were queried.
+
+### Gate A disposition
+
+- **PROD-001:** BLOCKED — credential binding types/presence fail the required state.
+- **PROD-002:** BLOCKED — staging shares the production database.
+- **PROD-003:** BLOCKED — production/staging schema discrepancy requires migration-history and ownership analysis before any writes.
+- **PROD-004:** PARTIALLY VERIFIED — live binding inventory still lacks Vectorize and the AUPC/journal/archive bindings noted in the baseline; do not add or change bindings without dependency mapping and explicit approval.
+
+### Next safe action
+
+Continue read-only reconciliation of the expected D1 schema/migration history and the exact deployed staging Worker configuration. Do not write to either database, alter secrets, change bindings, or deploy as part of this gate.
