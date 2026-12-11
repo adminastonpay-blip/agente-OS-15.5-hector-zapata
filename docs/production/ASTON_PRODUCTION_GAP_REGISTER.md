@@ -588,3 +588,24 @@ No workflow was rerun. No code, secrets, bindings, production resources, or depl
 | Version | Date | Change |
 |---|---|---|
 | 1.0.6 | 2026-12-11 | Added same-SHA push-vs-PR Cloudflare CI correlation; recorded missing job steps/logs and preserved UNKNOWN root cause. |
+
+
+### 17.2 Static code and workflow review — PROD-008 (2026-12-11)
+
+Read-only review of the complete PR #273 patch, `src/provenance/certificate.ts`, `src/types.ts`, the characterization test file, `package.json`, `package-lock.json`, and the Cloudflare CI workflow:
+
+- The production D1 type is declared as optional `D1Database`; the new explicit missing-DB rejection is consistent with the Env contract.
+- The D1 `run()` result exposes a `success` field; checking explicit `false` for both schema creation and insert is compatible with the Cloudflare D1 result contract. Exceptions are caught and converted into an issuance-denied error.
+- `issueCertificate()` awaits `persistCertificate()` before returning the certificate, so a propagated persistence rejection prevents that function from returning a success-shaped certificate.
+- The secondary JOURNAL write remains best-effort after successful D1 persistence, matching the declared compatibility scope.
+- Added tests directly exercise missing DB, schema/insert exceptions, unsuccessful insert, and JOURNAL failure. However, the new failure cases primarily test `persistCertificate()` directly; add an integration-level assertion that `issueCertificate()` rejects and returns no certificate when persistence fails, if this can be added without destabilizing the existing signer test harness.
+- The PR workflow includes `npm run check` and `npm run test:provenance-characterization` in the Cloudflare validation job. The workflow uses Node 22 and `npm ci --ignore-scripts`; no test output was available to determine which step failed.
+- No local checkout or dependency installation/execution was available in this read-only connector session. This review is static only; it is not a substitute for TypeScript compilation or test execution.
+
+**Review conclusion:** no confirmed static type/contract defect was identified in the isolated D1 fail-closed logic. Test coverage can be strengthened at the public `issueCertificate()` boundary. CI root cause remains UNKNOWN because GitHub did not expose job logs or step summaries. The patch is therefore **conditionally sound by static inspection, not validated for merge**.
+
+No code was changed in this addendum; no workflow rerun, merge, production write, binding change, or deployment was performed.
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.7 | 2026-12-11 | Added static PROD-008 code/workflow review, identified the missing public-boundary failure assertion, and separated static assessment from executable validation. |
