@@ -479,3 +479,67 @@ No live changes were made. This addendum does not authorize queue detachment, re
 | Version | Date | Change |
 |---|---|---|
 | 1.0.3 | 2026-12-11 | Added source-level producer contract comparison, shared consumer dispatch, retry/idempotency and partial-write risks, and a safe remediation sequence. |
+
+
+## 16. Source-level fail-closed audit — trust, archive and certificate paths (2026-12-11)
+
+**Method:** read-only inspection of `src/routes/proof.ts`, `src/routes/proof-verify.ts`, `src/core/aupc-verifier.ts`, `src/routes/issuer-lifecycle.ts`, `src/provenance/certificate.ts`, `src/provenance/durable-decision-certificate.ts`, `src/provenance/replay.ts`, `src/security/audit-anchor.ts`, and targeted call-site searches. No source code, keys, bindings, services, archives, or deployments were changed.
+
+### 16.1 AUPC issuance and independent verification
+
+- `POST /v1/proof/issue` returns HTTP 503 if `AUPC_PROOF_SOURCE`, `AUPC_RECEIPTS`, or AUPC signing configuration is missing.
+- Issuance resolves operation evidence from the trusted proof-source service, validates tenant/actor/operation identity and approval/execution state, signs the canonical receipt, and only returns success after the receipt-store response confirms persisted receipt data.
+- Receipt-store network failure or unsuccessful/malformed persistence response returns 503 (or 409 for a conflict). The source path is fail-closed for missing persistence/trust inputs.
+- `POST /v1/proof/verify` returns `INDETERMINATE` with HTTP 503 if either `AUPC_TRUST_REGISTRY` or `AUPC_TIMESTAMP_VERIFIER` is missing. It does not treat local signature verification as sufficient independent trust.
+- `src/core/aupc-verifier.ts` maps unavailable receipt, key registry, timestamp, ambiguous revocation time and other trust-dependency errors to `INDETERMINATE`, not `VALID`.
+
+**Disposition:** source behavior is appropriately fail-closed at these checked boundaries, but the live production bindings were previously absent. This proves a safe unavailable response in source, not a working hosted AUPC service.
+
+### 16.2 Sovereign issuer identity lifecycle
+
+- `handleIssuerLifecycle` returns HTTP 503 `issuer_identity_store_unavailable` before history, approval or commit operations if `SOVEREIGN_ISSUER_IDENTITIES` is absent.
+- The live production inventory previously showed that binding absent.
+- The source path checks separate approver/admin roles and rejects self-approval before issuer lifecycle commit. Those source checks do not establish live runtime behavior without the binding and integration tests.
+
+**Disposition:** fail-closed on missing identity storage; production issuer lifecycle remains unavailable/unverified.
+
+### 16.3 External audit anchor
+
+- The source verification path checks for both `AUDIT_ARCHIVE` and `OTS_VERIFIER`; if either is absent, it returns HTTP 503.
+- The audit-anchor verifier rejects unsuccessful verifier responses and does not confirm a checkpoint without the exact root/receipt evidence.
+- Both bindings were absent in the prior live production inventory.
+
+**Disposition:** no production external-anchor verification capability is established. The code's unavailable response is not proof of a live anchor.
+
+### 16.4 Decision Certificate — two distinct issuance paths
+
+The source review found two separate implementations that must not be conflated:
+
+**Legacy/current provenance path**
+- `src/provenance/replay.ts` calls `issueCertificate()`; `recordDecision()` embeds the result in the Decision Package, and `POST /v1/provenance/decide` returns it.
+- `issueCertificate()` now rejects signing/key-generation failure and rejects missing signature/algorithm before persistence. The older characterization that it can issue unsigned certificates is not supported by the current inspected source.
+- However, `persistCertificate()` catches D1 table-creation/insert errors and does not rethrow. Its JOURNAL write is optional and also catches errors. Consequently `issueCertificate()` can still return a signed certificate even when durable persistence did not succeed.
+- This legacy path uses `generateAgentIdentity()` / `signAction()` locally. It does not call the declared `DECISION_CERTIFICATE_SIGNER` service binding and does not attach the stable DC-1 `issuer_id` / `key_id` contract.
+- Retrieval labels signed legacy certificates `INDETERMINATE`; it does not independently establish trust.
+
+**New opt-in DC-1 path**
+- `src/provenance/durable-decision-certificate.ts` defines `issueDurableDecisionCertificate()`, which requires the `DECISION_CERTIFICATE_SIGNER`, pinned public key, D1 and `DECISION_CERTIFICATE_ARCHIVE`; its source contract checks signer identity/algorithm/signature and verifies the signature locally.
+- The DC-1 implementation is explicitly separate for compatibility. Targeted call-site search found the function definition and tests, but no production route or runtime caller invoking it. Treat it as implemented code under test, not an active production issuance path.
+- Its required signer and archive bindings were absent from the prior live production inventory.
+
+**PROD-008 / PROD-009 disposition:** BLOCKED. The active provenance route still uses the legacy certificate path with swallowed persistence errors. The stronger durable DC-1/KMS/archive path is not demonstrated as connected to production or called by a production route. Do not switch callers or change existing certificate behavior as part of this audit; remediation must be isolated, compatibility-tested, and independently reviewed.
+
+### 16.5 Required remediation gates
+
+1. Preserve existing behavior while designing an isolated compatibility-safe change that propagates legacy certificate persistence failure to the caller (or explicitly marks the result non-issued and non-authoritative).
+2. Prove the intended production issuance route uses the durable DC-1 API only after signer, stable issuer/key identity, D1 persistence, archive verification and trust resolution are live and independently tested.
+3. Keep AUPC issuance unavailable until its proof-source and receipt-store bindings are live; keep independent verification `INDETERMINATE` until both trust registry and timestamp verifier are live.
+4. Keep issuer lifecycle and external anchor endpoints unavailable while their required bindings are absent.
+5. Add/retain negative tests for each missing binding and persistence failure; validate exact response status and ensure no success-shaped certificate/receipt is returned.
+6. Re-run live binding inventory only after an explicitly approved infrastructure change; no production changes are authorized by this addendum.
+
+No secret, private key, signer service, trust service, archive, binding, database, deployment, or production route was changed.
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.4 | 2026-12-11 | Added source-level fail-closed assessment for AUPC, issuer lifecycle and external anchoring; distinguished legacy Decision Certificate issuance from opt-in DC-1 and recorded swallowed persistence errors and missing production call path. |
