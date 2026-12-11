@@ -388,3 +388,26 @@ Before any queue or staging mutation:
 5. Obtain explicit approval for each proposed live binding/consumer change and each staging migration/deployment.
 
 No production or staging Worker, queue, consumer, binding, database, migration, secret, or deployment was changed in this investigation.
+
+
+### 14.5 Cloudflare account audit-log attribution — queue consumers
+
+The account's read-only audit log was queried for 2026-11-15 through 2026-12-12 and returned 614 entries. Queue-related records show successful `attach_consumer` actions on 2026-11-19, all in environment `production`, all targeting script `agente-os-15-5-hector-zapata`, with actor type `user`:
+
+| UTC timestamp | Queue | Audit action | DLQ recorded at attachment |
+|---|---|---|---|
+| 2026-11-19 09:20:58 | `aston-global-queue-preview` | `attach_consumer` | Empty |
+| 2026-11-19 09:21:24 | `aston-global-queue` | `attach_consumer` | Empty |
+| 2026-11-19 09:21:35 | `aston-cola` | `attach_consumer` | Empty |
+| 2026-11-19 09:21:45 | `aston-intent-queue` | `attach_consumer` | Empty |
+| 2026-11-19 09:21:53 | `aston-missions-queue` | `attach_consumer` | Empty |
+
+Additional historical records:
+- `aston-global-queue-preview` was created at 2026-11-19 08:07:18Z.
+- On 2026-11-06, `aston-cola`, `aston-global-queue`, and `aston-intent-queue` each had a successful `detach_consumer` action.
+- On 2026-11-19, the temporary script `fix-ast-003-wire-etl-queue-consume` had two successful `script_deploy` audit entries at 08:11:57Z and 08:12:26Z. A successful `script_delete` entry exists on 2026-12-06 05:55:15Z. The audit evidence does not establish that this temporary script caused the later production consumer attachments.
+- `aston-missions-queue` was created at 2026-11-07 22:52:18Z.
+
+This closes the earlier gap on *when and under which actor class* the five consumer attachments were made: the account audit log records a user-initiated production attachment sequence on 2026-11-19. The event metadata does not prove the operator's intent, and the audit entries do not provide a complete reason or approved change record. The `dlq_name` field was empty at attachment time for all five queues; current DLQ state remains separately unverified.
+
+No user email, IP address, credentials, or secret values are included in this register. Audit-log IDs are retained in the underlying account record and can be retrieved for deeper forensic review if required.
