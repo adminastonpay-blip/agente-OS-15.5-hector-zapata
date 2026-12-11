@@ -337,3 +337,8 @@ The account inventory confirms a configured retry ceiling of three attempts for 
 5. Design isolated staging-only tests for successful ETL, invalid payload, retry exhaustion, DLQ, idempotency, and tenant isolation. No such test was run in production.
 
 No queue, consumer, producer, Worker binding, deployment, message, or secret was changed.
+
+
+### 13.5 Queue backlog metrics snapshot
+
+A read-only metrics request for all seven queues returned `backlog_count=0`, `backlog_bytes=0`, and `oldest_message_timestamp_ms=0` for every queue at the inspection time. This is a point-in-time backlog observation only; it does not prove historical inactivity, successful processing, or absence of prior failures. No messages were consumed to obtain these metrics.
