@@ -543,3 +543,28 @@ No secret, private key, signer service, trust service, archive, binding, databas
 | Version | Date | Change |
 |---|---|---|
 | 1.0.4 | 2026-12-11 | Added source-level fail-closed assessment for AUPC, issuer lifecycle and external anchoring; distinguished legacy Decision Certificate issuance from opt-in DC-1 and recorded swallowed persistence errors and missing production call path. |
+
+
+## 17. PROD-008 isolated remediation proposal — persistence fail-closed (2026-12-11)
+
+A compatibility-first code remediation was opened separately as draft PR [#273](https://github.com/adminastonpay-blip/-hector-zapata/pull/273), branch `fix/prod-008-certificate-persistence-fail-closed`, based on main commit `017c242ce5b2dfadfabd09d46a5c5db54a067af0`.
+
+### Scope of the isolated change
+
+- `src/provenance/certificate.ts`: D1 is now required for the legacy issuer to return a certificate as issued. Missing D1, schema failure, insert exception, or an explicit unsuccessful D1 result rejects issuance.
+- `JOURNAL` remains a best-effort secondary copy; it is not made a new production prerequisite.
+- `tests/provenance-certificate-characterization.test.mts`: added tests for missing D1, schema/insert exceptions, unsuccessful insert result, and optional JOURNAL failure.
+- No caller was switched to DC-1. No signer, key, binding, secret, migration, deployment, production database, or runtime configuration was changed.
+
+### Validation status at review
+
+- PR #273 is open and draft; not merged.
+- GitHub Actions workflow-run query for head commit `6141fd7c7a15d617a92a8b53b6f8aaac607b6789` returned no workflow runs.
+- The combined commit status contains `security/snyk (adminastonpay-blip)` in state `error`. No successful test or CI result is established.
+- The source and test files were fetched back from the PR branch and the intended changes were confirmed present. This is repository-content verification, not execution of the tests.
+
+**Gate:** PROD-008 remains OPEN pending a successful executable test run, review of the diff, confirmation that existing callers retain intended failure semantics, and explicit approval before merge. No production rollout is authorized.
+
+| Version | Date | Change |
+|---|---|---|
+| 1.0.5 | 2026-12-11 | Recorded isolated PROD-008 persistence remediation PR and its unverified/failed CI status. |
