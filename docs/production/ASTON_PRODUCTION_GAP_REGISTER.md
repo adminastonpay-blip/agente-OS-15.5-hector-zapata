@@ -176,3 +176,16 @@ The D1 list API reported `num_tables: 0` for both databases, which contradicts t
 ### Next safe action
 
 Continue read-only reconciliation of the expected D1 schema/migration history and the exact deployed staging Worker configuration. Do not write to either database, alter secrets, change bindings, or deploy as part of this gate.
+
+
+### PROD-003 — migration/source-of-truth reconciliation
+
+Read-only repository inspection on `main` found:
+- Root `schema.sql` defines the canonical ASTON application schema (21 application tables).
+- `migrations-staging/0001_staging_baseline.sql` bootstraps that broad staging schema as a separate baseline.
+- The production `migrations/` directory contains six incremental migrations (agent approvals, tenant-scoped links, document/RAG base+tenant+status, and lineage tenant isolation); it does not contain an equivalent initial baseline migration for the full canonical schema.
+- `wrangler.staging.toml` points the dedicated staging Worker at `migrations-staging`; `wrangler.toml` production D1 binding does not explicitly declare a separate migration directory, while the preview D1 points at `migrations`.
+
+This source/config layout is consistent with the observed schema divergence but does not by itself prove which migrations were historically applied. Production D1 currently has only the two engineering-specific application tables observed above, and the canonical schema tables are absent. Applying the existing incremental migrations directly to production could fail or create a partial schema because some migrations alter tables that are not present. **Do not apply `schema.sql`, staging baseline, or any migration to production** until an authoritative migration plan is reconstructed and validated on a truly isolated staging database with data-preservation checks.
+
+**Updated Gate A disposition:** PROD-003 remains BLOCKED; migration history and target database purpose must be resolved before any schema write.
