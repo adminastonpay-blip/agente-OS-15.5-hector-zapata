@@ -342,3 +342,49 @@ No queue, consumer, producer, Worker binding, deployment, message, or secret was
 ### 13.5 Queue backlog metrics snapshot
 
 A read-only metrics request for all seven queues returned `backlog_count=0`, `backlog_bytes=0`, and `oldest_message_timestamp_ms=0` for every queue at the inspection time. This is a point-in-time backlog observation only; it does not prove historical inactivity, successful processing, or absence of prior failures. No messages were consumed to obtain these metrics.
+
+
+## 14. Staging identity, deployment history and queue-origin investigation (2026-12-11)
+
+### 14.1 Live staging Worker identity mismatch
+
+Read-only Cloudflare Worker API inspection established:
+
+- The Worker named in `wrangler.staging.toml`, `aston-os-21x-audit-staging`, returns Cloudflare 404 `This Worker does not exist on your account`.
+- A different Worker, `aston-engineering-api-staging`, does exist and has one live deployment (100% traffic) created 2026-11-23T15:50:19Z.
+- Its only observed resource binding is `DB`, pointing to the production D1 UUID `04ef0fcc-cf13-494c-8752-a300d6e6fe90` (resource `db1`). Its workers.dev endpoint is disabled; logs and traces are disabled.
+- The intended staging D1 in the tracked staging config is `aston-rag-staging-db`, UUID `457d72d6-388b-4dad-bdd0-b32d3e905e00`. This does not match the live staging Worker's DB binding.
+- The live staging Worker diagram shows no incoming queue or queue-consumer relationship. The production Worker diagram shows the preview queue and three other unexplained queues as incoming consumers.
+
+**Disposition: staging is not an isolated test environment.** Do not use `aston-engineering-api-staging` for integration tests, D1 writes, migration rehearsal, queue tests, or other workloads until its D1 binding is safely separated and verified. Do not deploy `wrangler.staging.toml` until the intended Worker identity and all target resources have been reconciled.
+
+### 14.2 Repository history explains intent, not the live attachment
+
+Read-only Git history for `wrangler.toml` and `wrangler.staging.toml` shows:
+
+- Commit `aa13a17182b3ea09b9b00b70efa507e6b1ad640a` (2026-11-19) added `[[previews.queues.producers]]` to production config, routing the Preview producer binding to `aston-global-queue-preview`. It did not add a production `[[queues.consumers]]` block.
+- Commit `9f293f39894a1fa83f5bb2562ae245950d36267b` (2026-11-19) added a consumer for `aston-global-queue-preview` to `wrangler.staging.toml`, whose declared Worker name is `aston-os-21x-audit-staging`.
+- The live Cloudflare account has no Worker by that staging name. The actual `aston-engineering-api-staging` has no incoming queue consumer in its current diagram.
+- The live production Worker is currently associated with `aston-global-queue-preview` as an incoming consumer, despite the tracked production config declaring only a preview producer for that queue.
+
+This establishes a mismatch between intended repository configuration and live Cloudflare topology. It does **not** establish who created or last changed the live queue-consumer association. The queue API's current consumer object and Worker deployment history do not expose a historical actor for that association.
+
+### 14.3 Deployment and workflow controls
+
+- Production Worker deployment history currently reports active deployment `9b1e3003-245a-4e0b-8ad7-b0c70638a4df`, created 2026-12-04T17:43:53Z, with version `db1fa564-9d1f-4f04-b70a-f2de25cb04ae` at 100%.
+- Its recent version history includes dashboard-originated uploads/changes for `API_KEY` on 2026-12-04. This is recorded as provenance metadata only; no secret values were retrieved or copied into this register.
+- The staging deploy workflow `.github/workflows/deploy-isolated-staging.yml` is manual-dispatch-only and requires explicit `DEPLOY-STAGING`. It applies remote staging D1 migrations, runs dry-run, deploys `wrangler.staging.toml`, then installs a staging secret. No workflow was triggered during this audit.
+- The workflow is a control in the repository, not proof that its configured staging Worker was ever successfully deployed. The live Worker inventory contradicts the configured Worker name.
+
+### 14.4 Updated gate status and safety restrictions
+
+**PROD-004 remains BLOCKED / PARTIAL. PROD-012 remains OPEN. Staging isolation is a production-readiness blocker.**
+
+Before any queue or staging mutation:
+1. Reconstruct the intended staging Worker name and resource inventory; reconcile it with the live `aston-engineering-api-staging` identity.
+2. Prepare a D1 isolation plan that preserves production data and validates staging database UUIDs before any migration or write.
+3. Determine the provenance of the five live production consumers using available Cloudflare audit logs/activity history; current API evidence is insufficient to attribute the change.
+4. Produce a queue-by-queue ownership and payload contract, including intended producer, consumer Worker, handler, retry semantics and DLQ.
+5. Obtain explicit approval for each proposed live binding/consumer change and each staging migration/deployment.
+
+No production or staging Worker, queue, consumer, binding, database, migration, secret, or deployment was changed in this investigation.
