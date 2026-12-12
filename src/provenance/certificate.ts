@@ -114,6 +114,20 @@ export async function issueCertificate(
 }
 
 /**
+ * Cloudflare's D1Result type exposes success as the literal true on successful
+ * resolutions; failed D1 operations reject. Keep runtime validation against
+ * unknown so adapters/mocks returning false or malformed results still fail closed.
+ */
+function isD1WriteSuccessful(result: unknown): boolean {
+  return (
+    typeof result === "object" &&
+    result !== null &&
+    "success" in result &&
+    (result as { success?: unknown }).success === true
+  );
+}
+
+/**
  * D1 is the authoritative store for legacy DecisionCertificates.
  * A signed certificate must not be returned as issued unless the D1 write succeeds.
  * JOURNAL remains a best-effort secondary copy and is not an issuance prerequisite.
@@ -124,7 +138,7 @@ export async function persistCertificate(env: Env, cert: DecisionCertificate): P
   }
 
   try {
-    const schemaResult = await env.DB.prepare(
+    const schemaResult: unknown = await env.DB.prepare(
       `CREATE TABLE IF NOT EXISTS decision_certificates (
         id TEXT PRIMARY KEY,
         tenant TEXT,
@@ -133,17 +147,17 @@ export async function persistCertificate(env: Env, cert: DecisionCertificate): P
         issued_at INTEGER
       )`
     ).run();
-    if (schemaResult.success === false) {
+    if (!isD1WriteSuccessful(schemaResult)) {
       throw new Error("DecisionCertificate schema initialization was not successful");
     }
 
-    const insertResult = await env.DB.prepare(
+    const insertResult: unknown = await env.DB.prepare(
       `INSERT OR REPLACE INTO decision_certificates (id, tenant, replay_key, payload, issued_at)
        VALUES (?, ?, ?, ?, ?)`
     )
       .bind(cert.decision_id, cert.tenant, cert.replay_key, JSON.stringify(cert), cert.issued_at)
       .run();
-    if (insertResult.success === false) {
+    if (!isD1WriteSuccessful(insertResult)) {
       throw new Error("DecisionCertificate insert was not successful");
     }
   } catch {
