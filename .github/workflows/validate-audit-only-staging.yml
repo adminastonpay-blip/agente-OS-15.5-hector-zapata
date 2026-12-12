@@ -1,0 +1,52 @@
+name: ASTON OS audit-only staging validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/audit/staging-route-guard.ts"
+      - "src/index.ts"
+      - "tests/staging-route-guard.audit-only.test.mts"
+      - "wrangler.audit-only-staging.toml"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/validate-audit-only-staging.yml"
+      - ".github/workflows/deploy-audit-only-staging.yml"
+  push:
+    branches:
+      - feat/prod-002-audit-only-staging-isolation
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aston-audit-only-validation-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Setup Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 22
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: TypeScript validation
+        run: npm run check
+
+      - name: Audit-only route boundary regression
+        run: npm run test:staging-boundary
+
+      - name: Security regression suite
+        run: npm run test:security
+
+      - name: Wrangler audit-only staging dry run
+        run: npx wrangler deploy --dry-run --config wrangler.audit-only-staging.toml
