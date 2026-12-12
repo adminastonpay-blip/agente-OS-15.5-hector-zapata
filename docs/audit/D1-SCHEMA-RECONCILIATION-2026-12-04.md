@@ -89,6 +89,39 @@ This confirms a schema/catalog mismatch. It does **not** prove that every table 
 5. Test idempotency, tenant isolation, foreign-key assumptions, indexes, rollback/recovery strategy, and failure behavior.
 6. Produce a reviewed production migration proposal only after the target database and current schema state are independently confirmed.
 
-## 6. Explicit non-actions
+## 6. Disposable SQLite compatibility rehearsal
+
+A disposable in-memory SQLite rehearsal was run against the exact SQL statements recovered from the six production migration files. It created no persistent database file and used no Cloudflare account or production credentials.
+
+| Fixture | Observed result |
+|---|---|
+| Catalog matching the inspected production application tables (`aston_engineering_audit`, `aston_engineering_tasks`) | `agent_plan_approvals` creation passes; `tenant_scoped_links` fails with `no such table: links`; lineage tenant migration fails with `no such table: lineage_events`. |
+| Empty database + six incremental migrations | Same missing-base-table failures for `links` and `lineage_events`. |
+| Canonical-schema column shapes + incremental migrations | `links`, `documents`, and `lineage_events` additive migrations fail on duplicate `tenant`; documents status migration fails on duplicate `index_status`. |
+
+The harness continued after each failed migration to expose independent failure points. That is a diagnostic technique, not a claim about Wrangler's transactional/stop-on-error behavior during a real migration run.
+
+### Test scope limitation
+
+This is a SQLite compatibility smoke test, **not** a Cloudflare Miniflare/D1 integration test. It reproduces the relevant SQLite DDL failures in disposable memory, but does not verify Wrangler migration bookkeeping, D1-specific behavior, or Worker route execution. The existing CI Miniflare jobs exercise Worker health and a SQLite Durable Object; the inspected workflow does not currently apply or validate the D1 application migration set.
+
+Before any production proposal, the next validation gate should be a dedicated Wrangler/Miniflare local-D1 harness that:
+- uses a temporary local persistence directory and deletes it on exit;
+- applies each migration in isolation while capturing exact failure/stop behavior;
+- tests a clean bootstrap and each evidence-backed legacy starting schema;
+- asserts required tables, columns, indexes, tenant predicates, and representative prepared statements;
+- never selects or mutates the configured remote D1 binding.
+
+## 7. Recommended safe next sequence
+
+1. Freeze this inventory and reproduction against the base commit above.
+2. Add a dedicated Wrangler/Miniflare local-D1 test harness before proposing migration SQL.
+3. Inspect every located consumer's exact SQL, route reachability, and whether the call is optional or mandatory.
+4. Reconcile migration history from trustworthy deployment artifacts and repository/CI records; do not infer it from table presence alone.
+5. Design explicit empty-database bootstrap and upgrade paths for each evidenced legacy schema state.
+6. Test idempotency, tenant isolation, foreign-key assumptions, indexes, rollback/recovery strategy, and failure behavior.
+7. Produce a reviewed production migration proposal only after the target database and current schema state are independently confirmed.
+
+## 8. Explicit non-actions
 
 No production D1 SQL was written. No migration was applied. No Worker version, secret, binding, route, namespace, or traffic percentage was changed. No staging workflow was dispatched. No repository runtime code or schema was modified.
