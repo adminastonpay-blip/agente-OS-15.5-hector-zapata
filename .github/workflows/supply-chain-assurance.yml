@@ -124,12 +124,12 @@ jobs:
             evidence/aston-worker-bundle/index.js
             evidence/aston-worker-bundle/index.js.map
             evidence/aston-worker-bundle.sha256
-          expected-source: github.com/adminastonpay-blip/-hector-zapata
+          expected-source: github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata
           expected-branch: main
           trusted-builders: |
-            https://github.com/adminastonpay-blip/-hector-zapata/.github/workflows/supply-chain-assurance.yml
+            https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/.github/workflows/supply-chain-assurance.yml
           builder: |
-            https://github.com/adminastonpay-blip/-hector-zapata/.github/workflows/supply-chain-assurance.yml=sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
+            https://github.com/adminastonpay-blip/Agente-OS-15.5--hector-zapata/.github/workflows/supply-chain-assurance.yml=sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
           signer: |
             sigstore::https://token.actions.githubusercontent.com::https://github.com/slsa-framework/actions/.github/workflows/attest_actions.yml@319b4deaa17afa912337a6f797b78fbe611eaf0a
           require-signatures: true
