@@ -27,3 +27,17 @@ test("execution cannot infer human approval from the plan status alone", () => {
   assert.match(source, /human_approval_missing_or_expired/);
   assert.doesNotMatch(source, /const humanApproved = true; \/\/ status approved/);
 });
+
+test("approval state transition and durable receipt are committed as one conditional D1 batch", () => {
+  const source = readFileSync(new URL("../src/agents/governed.ts", import.meta.url), "utf8");
+  const approvalPath = source.slice(source.indexOf('export async function approvePlan('), source.indexOf('export async function executePlan('));
+  assert.match(approvalPath, /const results = await env\.DB\.batch\(statements\)/);
+  assert.match(approvalPath, /WHERE tenant = \? AND id = \? AND status = 'pending_approval'/);
+  assert.match(approvalPath, /SELECT \?, \?, \?, \?, \?, 'access', \?, \?, \?, \?\s+WHERE changes\(\) = 1/);
+  assert.match(approvalPath, /results\[0\]\?\.meta\?\.changes/);
+  assert.ok(
+    approvalPath.indexOf("UPDATE agent_plans SET status") <
+    approvalPath.indexOf("INSERT INTO agent_plan_approvals"),
+    "the approval receipt must follow the conditional state transition in the same batch",
+  );
+});
