@@ -1,0 +1,33 @@
+# ASTON OS — isolated audit-only staging profile.
+# Deliberately has no D1, Queues, R2, Vectorize, Hyperdrive, or session bindings.
+name = "aston-os-21x-audit-only-staging"
+account_id = "70e8821e0eeeccb401d9ba0b3f4dbfe8"
+main = "src/index.ts"
+compatibility_date = "2026-11-03"
+compatibility_flags = ["nodejs_compat"]
+upload_source_maps = true
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "SAFETY"
+class_name = "SafetyInterlock"
+
+[exports.SafetyInterlock]
+type = "durable-object"
+storage = "sqlite"
+
+[vars]
+CHAT_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8"
+DEPLOY_PROFILE = "21.6.3-audit-only-staging"
+AUDIT_ENABLED = "true"
+CHAT_SAFETY_ENFORCED = "true"
+
+[observability]
+enabled = true
+head_sampling_rate = 1.0
+
+[observability.traces]
+enabled = true
