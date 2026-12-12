@@ -16,6 +16,7 @@ test("central API authorization executes before every ordinary route handler", (
   const guard = position(worker, "const access = authorizeApiRequest(req, path, identity);");
   const handlers = [
     "handleETLIngest(req, env, identity, json)",
+    "handleIssuerLifecycle(path, req, env, identity, json)",
     "handleProofIssue(path, req, env, identity, json)",
     "handleProofVerify(path, req, env, json)",
     "handleEngineeringAuditAnchorVerification(path, req, env, identity, json, traceContext)",
