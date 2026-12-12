@@ -234,11 +234,29 @@ jobs:
 
           ready=0
           for attempt in $(seq 1 45); do
-            if curl --connect-timeout 1 --max-time 5 --silent --show-error --fail http://127.0.0.1:8788/ --output "$response_file"; then
+            http_status="$(curl --connect-timeout 1 --max-time 5 --silent --show-error \
+              --output "$response_file" --write-out "%{http_code}" \
+              http://127.0.0.1:8788/ || true)"
+
+            if [[ "$http_status" == "200" ]]; then
               ready=1
               break
             fi
+
+            # A live Worker returning an HTTP error is a test failure, not a
+            # startup delay. Preserve and print its response before exiting.
+            if [[ "$http_status" != "000" ]]; then
+              echo "FAIL: isolated SAFETY Worker returned HTTP $http_status."
+              echo "--- SAFETY response body ---"
+              cat "$response_file" 2>/dev/null || true
+              echo
+              echo "--- Wrangler log ---"
+              cat "$log_file"
+              exit 1
+            fi
+
             if ! kill -0 "$wrangler_pid" 2>/dev/null; then
+              echo "FAIL: Wrangler exited before the SAFETY Worker became ready."
               cat "$log_file"
               exit 1
             fi
@@ -246,8 +264,12 @@ jobs:
           done
 
           if [[ "$ready" != "1" ]]; then
-            cat "$log_file"
+            echo "FAIL: isolated SAFETY Worker did not return HTTP 200 within 45 seconds."
+            echo "--- Last response body ---"
             cat "$response_file" 2>/dev/null || true
+            echo
+            echo "--- Wrangler log ---"
+            cat "$log_file"
             exit 1
           fi
 
