@@ -48,7 +48,8 @@
     "test:ml-dsa65-public-key-contract": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/ml-dsa65-public-key-contract.test.mts",
     "test:ml-dsa65-key-registry": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/ml-dsa65-key-registry.test.mts",
     "test:issuer-identity": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/sovereign-issuer-identity.test.mts",
-    "test:issuer-gateway": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/issuer-lifecycle-gateway.test.mts"
+    "test:issuer-gateway": "node --experimental-strip-types --experimental-loader ./tests/ts-loader.mjs --test tests/issuer-lifecycle-gateway.test.mts",
+    "test:staging-boundary": "node --experimental-strip-types --test tests/staging-route-guard.audit-only.test.mts"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261203.1",

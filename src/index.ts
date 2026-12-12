@@ -296,13 +296,12 @@ async function handleVoice(req: Request, env: Env, identity: Awaited<ReturnType<
 }
 
 async function handleRequest(req: Request, env: Env, traceContext: TraceContext): Promise<Response> {
-    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
-
     const u = new URL(req.url);
     const path = u.pathname.replace(/\/+$/, "") || "/";
-    if (!isStagingRouteAllowed(env.DEPLOY_PROFILE, path)) {
+    if (!isStagingRouteAllowed(env.DEPLOY_PROFILE, path, req.method)) {
       return json({ ok: false, error: "staging_route_disabled" }, 404);
     }
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const auditResponse = await handleStagingAudit(req, env, handleChat);
     if (auditResponse) return auditResponse;
     const identity = await resolveIdentity(req, env);

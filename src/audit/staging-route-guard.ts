@@ -1,3 +1,9 @@
+const AUDIT_ONLY_STAGING_METHODS = new Map([
+  ["/", "GET"],
+  ["/health", "GET"],
+  ["/v1/audit-target", "POST"],
+]);
+
 const STAGING_ALLOWED_PATHS = new Set([
   "/",
   "/health",
@@ -6,17 +12,27 @@ const STAGING_ALLOWED_PATHS = new Set([
   "/v1/audit-target",
   "/v1/audit/anchor/verify",
   "/v1/etl/ingest",
-  // RAG is enabled only on the isolated staging Worker for tenant-isolation validation.
+  // RAG is enabled only on the integration staging profile.
   "/v1/rag/ingest",
   "/v1/rag/query",
 ]);
 
 /**
- * Restrict the isolated staging Worker to explicitly approved health, audit,
- * ETL, and tenant-isolated RAG surfaces. Production routing is unchanged.
+ * Production routing is unchanged. The audit-only profile restricts both
+ * paths and HTTP methods; the legacy integration-staging profile retains its
+ * existing path allowlist until it is separately reconciled.
  */
-export function isStagingRouteAllowed(profile: string | undefined, path: string): boolean {
-  if (!String(profile || "").toLowerCase().includes("staging")) return true;
-  const normalized = path.replace(/\/+$/, "") || "/";
-  return STAGING_ALLOWED_PATHS.has(normalized);
+export function isStagingRouteAllowed(
+  profile: string | undefined,
+  path: string,
+  method = "GET"
+): boolean {
+  const normalizedProfile = String(profile || "").toLowerCase();
+  if (!normalizedProfile.includes("staging")) return true;
+
+  const normalizedPath = path.replace(/\/+$/, "") || "/";
+  if (normalizedProfile.includes("audit-only-staging")) {
+    return AUDIT_ONLY_STAGING_METHODS.get(normalizedPath) === String(method).toUpperCase();
+  }
+  return STAGING_ALLOWED_PATHS.has(normalizedPath);
 }
