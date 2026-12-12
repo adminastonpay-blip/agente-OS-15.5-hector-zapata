@@ -25,7 +25,7 @@ export function isStagingRouteAllowed(profile: string | undefined, path: string)
   const normalizedProfile = String(profile || "").toLowerCase();
   if (!normalizedProfile.includes("staging")) return true;
 
-  const normalizedPath = path.replace(/\\/+$/, "") || "/";
+  const normalizedPath = path.replace(/\/+$/, "") || "/";
   if (normalizedProfile.includes("audit-only-staging")) {
     return AUDIT_ONLY_STAGING_ALLOWED_PATHS.has(normalizedPath);
   }
