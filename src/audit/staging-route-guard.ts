@@ -1,7 +1,7 @@
-const AUDIT_ONLY_STAGING_ALLOWED_PATHS = new Set([
-  "/",
-  "/health",
-  "/v1/audit-target",
+const AUDIT_ONLY_STAGING_METHODS = new Map([
+  ["/", "GET"],
+  ["/health", "GET"],
+  ["/v1/audit-target", "POST"],
 ]);
 
 const STAGING_ALLOWED_PATHS = new Set([
@@ -18,16 +18,21 @@ const STAGING_ALLOWED_PATHS = new Set([
 ]);
 
 /**
- * Production routing is unchanged. The audit-only profile has a deliberately
- * smaller allowlist than the legacy integration-staging profile.
+ * Production routing is unchanged. The audit-only profile restricts both
+ * paths and HTTP methods; the legacy integration-staging profile retains its
+ * existing path allowlist until it is separately reconciled.
  */
-export function isStagingRouteAllowed(profile: string | undefined, path: string): boolean {
+export function isStagingRouteAllowed(
+  profile: string | undefined,
+  path: string,
+  method = "GET"
+): boolean {
   const normalizedProfile = String(profile || "").toLowerCase();
   if (!normalizedProfile.includes("staging")) return true;
 
   const normalizedPath = path.replace(/\/+$/, "") || "/";
   if (normalizedProfile.includes("audit-only-staging")) {
-    return AUDIT_ONLY_STAGING_ALLOWED_PATHS.has(normalizedPath);
+    return AUDIT_ONLY_STAGING_METHODS.get(normalizedPath) === String(method).toUpperCase();
   }
   return STAGING_ALLOWED_PATHS.has(normalizedPath);
 }
