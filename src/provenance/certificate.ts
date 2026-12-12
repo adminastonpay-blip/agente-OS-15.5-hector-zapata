@@ -113,28 +113,43 @@ export async function issueCertificate(
   return cert;
 }
 
-async function persistCertificate(env: Env, cert: DecisionCertificate) {
-  if (env.DB) {
-    try {
-      await env.DB.prepare(
-        `CREATE TABLE IF NOT EXISTS decision_certificates (
-          id TEXT PRIMARY KEY,
-          tenant TEXT,
-          replay_key TEXT,
-          payload TEXT,
-          issued_at INTEGER
-        )`
-      ).run();
-      await env.DB.prepare(
-        `INSERT OR REPLACE INTO decision_certificates (id, tenant, replay_key, payload, issued_at)
-         VALUES (?, ?, ?, ?, ?)`
-      )
-        .bind(cert.decision_id, cert.tenant, cert.replay_key, JSON.stringify(cert), cert.issued_at)
-        .run();
-    } catch (e) {
-      console.error("[CERT_PERSIST]", String(e));
-    }
+/**
+ * D1 is the authoritative store for legacy DecisionCertificates.
+ * A signed certificate must not be returned as issued unless the D1 write succeeds.
+ * JOURNAL remains a best-effort secondary copy and is not an issuance prerequisite.
+ */
+export async function persistCertificate(env: Env, cert: DecisionCertificate): Promise<void> {
+  if (!env.DB) {
+    throw new Error("DecisionCertificate persistence failed; authoritative D1 store unavailable");
   }
+
+  try {
+    const schemaResult = await env.DB.prepare(
+      `CREATE TABLE IF NOT EXISTS decision_certificates (
+        id TEXT PRIMARY KEY,
+        tenant TEXT,
+        replay_key TEXT,
+        payload TEXT,
+        issued_at INTEGER
+      )`
+    ).run();
+    if (schemaResult.success === false) {
+      throw new Error("DecisionCertificate schema initialization was not successful");
+    }
+
+    const insertResult = await env.DB.prepare(
+      `INSERT OR REPLACE INTO decision_certificates (id, tenant, replay_key, payload, issued_at)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+      .bind(cert.decision_id, cert.tenant, cert.replay_key, JSON.stringify(cert), cert.issued_at)
+      .run();
+    if (insertResult.success === false) {
+      throw new Error("DecisionCertificate insert was not successful");
+    }
+  } catch {
+    throw new Error("DecisionCertificate persistence failed; issuance denied");
+  }
+
   if (env.JOURNAL) {
     try {
       await env.JOURNAL.put(
@@ -143,7 +158,7 @@ async function persistCertificate(env: Env, cert: DecisionCertificate) {
         { httpMetadata: { contentType: "application/json" } }
       );
     } catch {
-      /* optional */
+      /* Best-effort secondary archive; D1 remains authoritative. */
     }
   }
 }
