@@ -302,6 +302,29 @@ async function handleRequest(req: Request, env: Env, traceContext: TraceContext)
       return json({ ok: false, error: "staging_route_disabled" }, 404);
     }
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+
+    // The audit-only profile intentionally has no production data-plane bindings.
+    // Serve its liveness endpoint before shared middleware that expects the full
+    // ASTON runtime (rate-limit DO, D1, queues, sessions, and other services).
+    // This branch is strictly profile-scoped and does not alter production behavior.
+    if (
+      env.DEPLOY_PROFILE === "21.6.3-audit-only-staging" &&
+      req.method === "GET" &&
+      (path === "/" || path === "/health")
+    ) {
+      const dependencies = { ai: !!env.AI, safety_interlock: !!env.SAFETY };
+      const ready = dependencies.ai && dependencies.safety_interlock;
+      return json({
+        ok: ready,
+        service: "ASTON OS",
+        profile: env.DEPLOY_PROFILE,
+        mode: "audit-only-staging",
+        health_scope: "worker_and_required_bindings",
+        dependencies,
+        status: ready ? "ready" : "required_binding_missing",
+      }, ready ? 200 : 503);
+    }
+
     const auditResponse = await handleStagingAudit(req, env, handleChat);
     if (auditResponse) return auditResponse;
     const identity = await resolveIdentity(req, env);
